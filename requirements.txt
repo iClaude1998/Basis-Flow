@@ -1,0 +1,21 @@
+# Install torch / torchvision from the CUDA 12.8 wheel index first:
+#   pip install --extra-index-url https://download.pytorch.org/whl/cu128 -r requirements.txt
+torch==2.10.0+cu128
+torchvision==0.25.0+cu128
+diffusers==0.37.1
+transformers==5.5.4
+accelerate==1.13.0
+peft==0.19.1
+bitsandbytes==0.50.1
+safetensors==0.7.0
+numpy==2.2.6
+hydra-core==1.3.2
+omegaconf==2.3.0
+# The vendored SenseFlow discriminator is used with exactly this timm release.
+timm==1.0.20
+wandb==0.22.2
+protobuf==6.33.0
+sentencepiece==0.2.1
+einops==0.8.2
+ftfy==6.3.1
+Pillow==11.3.0

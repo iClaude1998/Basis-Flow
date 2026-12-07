@@ -1,0 +1,23 @@
+# local working notes, verification scripts and the confidential review copy of the paper
+.claude/
+
+# training caption table (large, third-party data; see README "Assets")
+dataset/
+
+# run outputs and caches
+outputs/
+runs/
+wandb/
+inductor_cache/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store

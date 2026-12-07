@@ -1,0 +1,29 @@
+# @package _global_
+# SANA-1.6B, 4-NFE student.  12,000 student + 18,000 discriminator optimizer updates.
+#
+#   student updates     0 ->  4000   one-step five-equation supervision
+#                    4000 ->  8500   four-anchor supervision (five-equation + endpoint + guidance)
+#                    at 8500         500 discriminator-only warm-up updates
+#                    8500 -> 12000   four-anchor supervision + adversarial term, 5 D updates per G
+defaults:
+  - override /backbone: sana
+
+run_name: sana_4step_12kg18kd
+
+schedule:
+  nfe: 4
+  total_updates: 12000
+  pretrain_updates: 4000
+  gan_start: 8500
+  gan_ramp: 1000
+  d_warmup: 500
+  d_per_g: 5
+  gan_weight: 2.0
+
+optimizer:
+  head_cosine_horizon_pretrain: 20000
+  head_cosine_horizon_multianchor: 60000
+
+runtime:
+  deterministic: false
+  memory_fraction: 0.60

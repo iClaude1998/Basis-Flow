@@ -1,0 +1,40 @@
+# Training samples and their teacher targets (Hydra) — see teacher_corpus.py.
+#
+#   python teacher_corpus.py                     # offline mode: manifest + all teacher targets on disk
+#   python teacher_corpus.py step=manifest       # online mode: the manifest is all a run needs
+#   python teacher_corpus.py step=collect collect.num_workers=2 collect.worker=1 collect.device=cuda:1
+#
+# Written to paths.corpus (set by backbone/<name>.yaml).  The teacher is the backbone's reference
+# sampler; the basis is paths.basis / basis_sha256.
+defaults:
+  - _self_
+  - backbone: sana
+  - prompts: laion_aesthetic
+  - override hydra/job_logging: disabled
+  - override hydra/hydra_logging: disabled
+
+step: all                        # manifest | collect | all
+
+paths:
+  asset_root: ${oc.env:BASISFLOW_ASSET_ROOT}     # or pass paths.asset_root=...
+  run_root: ${oc.env:BASISFLOW_RUN_ROOT}         # or pass paths.run_root=...
+
+split:                           # train / validation split, by groups of identical prompts
+  seed: 20260902
+  val_groups: 2048               # prompt groups held out for validation
+
+collect:                         # offline mode only
+  device: cuda:0
+  compile: null                  # torch.compile the teacher: null | default | max-autotune-no-cudagraphs ...
+                                 # faster, but not bitwise the uncompiled teacher (keep null to reproduce
+                                 # released artifacts)
+  num_workers: 1                 # split the shards over several processes / GPUs ...
+  worker: 0                      # ... this process takes the shards with index % num_workers == worker
+  limit_shards: 0                # > 0: stop after this many shards (a smoke run)
+
+hydra:                           # Hydra writes no files of its own
+  output_subdir: null
+  run:
+    dir: .
+  job:
+    chdir: false

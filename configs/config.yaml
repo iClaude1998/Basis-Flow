@@ -1,0 +1,123 @@
+# BasisFlow distillation — base configuration (Hydra).
+#
+#   python main.py task=sana_4step                      # 4-NFE student, 12k G / 18k D updates
+#   python main.py task=sana_1step                      # 1-NFE student, 12k G / 18k D updates
+#   python main.py task=sana_4step mode=preview         # print the schedule, start nothing
+#   python main.py task=sana_4step paths.asset_root=/assets paths.run_root=/runs train.wandb=false
+#
+# Any value below can be overridden on the command line.  The fully resolved configuration is frozen
+# into <run_dir>/config.yaml when a run starts; resuming re-reads that file.
+#
+# Composition:  this file (the method)  +  backbone/<name>.yaml (the model)  +  task/<name>.yaml (the
+# schedule; a task also picks its backbone).
+defaults:
+  - _self_
+  - backbone: sana
+  - task: sana_4step
+  - override hydra/job_logging: disabled
+  - override hydra/hydra_logging: disabled
+
+mode: train                      # train | check (verify assets) | preview (print the schedule)
+
+corpus:                          # where the teacher targets of the training samples come from
+  mode: offline                  # offline: read from paths.corpus/shards (teacher_corpus.py step=collect)
+                                 # online : computed by the frozen teacher during training; only the
+                                 #          manifest is needed (teacher_corpus.py step=manifest)
+  cache: 256                     # online: teacher trajectories kept in memory per rank
+  compile_teacher: null          # online: torch.compile the teacher's sampler network.  null = off, or
+                                 #   default | reduce-overhead | max-autotune-no-cudagraphs (the last
+                                 #   one: trajectories about 1.5x faster; compiles for minutes on first
+                                 #   use; bf16 rounding differs from the uncompiled teacher, as it would
+                                 #   on another GPU model)
+
+paths:
+  asset_root: ${oc.env:BASISFLOW_ASSET_ROOT}     # or pass paths.asset_root=...
+  run_root: ${oc.env:BASISFLOW_RUN_ROOT}         # or pass paths.run_root=...
+  dino: ${paths.asset_root}/dinov2_vitl14/model.safetensors
+  clip: ${paths.asset_root}/clip-vit-large-patch14
+  run_dir: ${paths.run_root}/${run_name}
+  # model, basis, corpus, interval_design, excluded_uids, eval_sets: set by backbone/<name>.yaml
+
+batch:
+  world_size: 2                  # ranks (GPUs)
+  global_batch: 32               # samples per student update, over all ranks
+  gradient_accumulation: 4       # micro-batches per rank per update
+
+runtime:
+  precision: bfloat16            # frozen backbone; trainable parameters and losses stay fp32
+  tf32: false
+  deterministic: false           # torch.use_deterministic_algorithms; set per task
+  memory_fraction: 0.60          # per-process CUDA allocator cap; BASISFLOW_MEMORY_FRACTION overrides
+
+student:
+  head:                          # trajectory-parameter head on the transformer's final features
+    outer: 512
+    bottleneck: 128
+    groups: 1
+    n_shared: 6
+    n_v: 2
+    n_coef: 6
+  lora_rank: 256
+  lora_alpha: 256
+  lora_dropout: 0.0                # target modules: backbone.lora_targets
+  lora_init_seed: 20260902
+  head_init_seed: 20260904
+  ema_decay: 0.999
+
+optimizer:                       # AdamW, two parameter groups: head and LoRA
+  head_lr: 3.0e-4
+  head_lr_final: 3.0e-5
+  head_warmup: 500
+  head_clip: 5.0
+  head_cosine_horizon_pretrain: 20000        # set per task
+  head_cosine_horizon_multianchor: 60000
+  lora_lr: 5.0e-5
+  lora_warmup: 1000
+  lora_clip: 1.0
+  betas: [0.9, 0.95]
+  eps: 1.0e-8
+  weight_decay: 0.0
+
+loss:
+  lambda_cos: 1.0                # cosine term inside each of the five equations
+  w_five_eq: 0.5                 # multi-anchor stage: 0.5 * five-equation + 0.5 * endpoint ...
+  w_endpoint: 0.5
+  lambda_isg: 1.0                # ... + intra-segment guidance on the 8 guidance samples
+                                 # (the teacher's guidance scale is backbone.teacher.guidance_scale)
+
+discriminator:                   # SenseFlow VFM discriminator heads, bitsandbytes AdamW8bit
+  lr_start: 5.0e-6
+  lr_max: 1.0e-5
+  lr_warmup: 500                 # in discriminator updates
+  betas: [0.9, 0.999]
+  eps: 1.0e-8
+  weight_decay: 0.0
+  grad_clip: 1.0
+
+seeds:
+  run: 20260909                  # global streams (+ rank) and the counter-based data assignment
+  gan: 20260915                  # adversarial sampling and DiffAugment
+  eval: 20260928                 # fixed evaluation sets
+
+train:                           # run control; does not change the recipe
+  ckpt_every: 1000
+  stop_after: 0                  # > 0: stop after this many student updates in this process
+  eval: true                     # fixed paired evaluation at the milestones
+  images: true                   # decode previews during that evaluation
+  wandb: true
+
+inference:                       # used by evaluation.py only
+  checkpoint: null               # checkpoint folder; null = latest in run_dir/checkpoints
+  weights: ema                   # ema | raw
+  prompt: null                   # one prompt ...
+  prompts_file: null             # ... or a text file with one prompt per line
+  seed: 0                        # image i uses seed + i
+  out_dir: ${paths.run_dir}/samples
+  device: cuda:0
+
+hydra:                           # Hydra writes no files of its own; main.py freezes the config into run_dir
+  output_subdir: null
+  run:
+    dir: .
+  job:
+    chdir: false

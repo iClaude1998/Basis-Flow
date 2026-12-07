@@ -1,0 +1,13 @@
+# @package _global_
+# The caption table of the training set: LAION-Aesthetic captions, one record per line,
+# tab-separated fields  <image name> <caption> <aesthetic score> <url>.
+#
+# Another table: copy this file, point paths.prompts at it and describe its columns.  A plain text file
+# with one prompt per line is  column: 0, min_fields: 1, number_column: null.
+paths:
+  prompts: ${repo:dataset/labels_cleaned.tsv}
+
+prompts:
+  column: 1                      # field holding the caption
+  min_fields: 4                  # lines with fewer fields are skipped
+  number_column: 2               # this field must parse as a number; null = no check

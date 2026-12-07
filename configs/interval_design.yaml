@@ -1,0 +1,26 @@
+# Interval design of the multi-interval equation loss (Hydra) — see interval_design.py.
+#
+#   python interval_design.py                                 # after basis_extraction.py, same backbone
+#   python interval_design.py paths.basis_dir=/runs/basis_sana
+#
+# CPU only; reads the statistics basis_extraction.py stored and the fitted basis, writes
+# <basis_dir>/interval_design.json.
+defaults:
+  - _self_
+  - backbone: sana
+  - override hydra/job_logging: disabled
+  - override hydra/hydra_logging: disabled
+
+paths:
+  asset_root: ${oc.env:BASISFLOW_ASSET_ROOT}     # or pass paths.asset_root=...
+  run_root: ${oc.env:BASISFLOW_RUN_ROOT}         # or pass paths.run_root=...
+  basis_dir: ${paths.run_root}/basis_${backbone.name}       # output folder of basis_extraction.py
+
+top: 10                          # runners-up listed in the design file
+
+hydra:                           # Hydra writes no files of its own
+  output_subdir: null
+  run:
+    dir: .
+  job:
+    chdir: false

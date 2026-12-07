@@ -1,0 +1,42 @@
+# @package _global_
+# SANA-1.6B at 1024 px — everything that is specific to this model, in one place.
+#
+# A backbone is a class in models/backbones/<name>.py plus a file like this one.  It sets
+#   backbone.*        how the model is called and how its teacher samples
+#   paths.*           the model checkpoint and the frozen artifacts derived from its teacher
+backbone:
+  name: sana                     # registry key -> models/backbones/sana.py
+  resolution: 1024
+  lora_targets: [to_q, to_k, to_v]
+  text:
+    max_sequence_length: 300
+    uncond_prompt: ""            # unconditional branch of the teacher's guidance
+  teacher:                       # the reference sampler: the basis and the teacher targets come from it
+    guidance_scale: 4.5
+    t_start: 1.0                 # noise
+    t_end: 0.0                   # data
+    step_size: 0.02              # 50 Euler steps
+    round_decimals: 3
+  # Identity of the teacher samples.  A sample is a caption-table row with its own start noise, seeded
+  # by H(sample_tag | sample_seed | row id); the tags also name the prompt draw of the basis fit and
+  # the train / validation split of the corpus.  These values reproduce the released basis and corpus;
+  # any strings work for a new model.
+  sample_tag: SANA_GLOBAL_VELOCITY_BASIS_AUDIT
+  sample_seed: 42
+  corpus_tag: ORACLE_COEFF_CORPUS_V1
+
+paths:
+  model: ${paths.asset_root}/Sana_1600M_1024px_BF16_diffusers
+  # frozen artifacts of this teacher (the corpus and the interval design are bound to the basis)
+  basis: ${paths.asset_root}/pca_basis.npz
+  corpus: ${paths.asset_root}/oracle_coeff_corpus_v1
+  interval_design: ${repo:assets/FINAL_INTERVAL_DESIGN_FIT5000.json}
+  excluded_uids: ${repo:assets/excluded_uids.json}
+  eval_sets: ${repo:assets/eval_sets.pt}
+  # caption-table rows whose prompts must stay out of the corpus validation split (basis-fit prompts
+  # and the prompts of two further evaluation draws of the released SANA study)
+  reserved_rows: ${repo:assets/sana_reserved_rows.json}
+
+# identity of the frozen inputs
+basis_sha256: 842002964e04909a150e09776603b0e344ad2c7a0208455d0aa72be783fa0097
+eval_sets_sha256: 65a9f753da9c81baa3ecfb2c24bd092ec167e4fd7a3d6afd05ef90a5f1f7a61f

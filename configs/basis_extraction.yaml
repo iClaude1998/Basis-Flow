@@ -1,0 +1,45 @@
+# Global temporal-basis extraction (Hydra) — see basis_extraction.py.
+#
+#   python basis_extraction.py                              # manifest -> collect -> fit, default backbone
+#   python basis_extraction.py backbone=sana step=collect collect.device=cuda:1
+#   python basis_extraction.py step=fit
+#
+# The teacher (model, guidance, reference sampler) is defined by backbone/<name>.yaml and is the same
+# one the distillation uses.
+defaults:
+  - _self_
+  - backbone: sana
+  - prompts: laion_aesthetic
+  - override hydra/job_logging: disabled
+  - override hydra/hydra_logging: disabled
+
+step: all                        # manifest | collect | fit | all
+
+paths:
+  asset_root: ${oc.env:BASISFLOW_ASSET_ROOT}     # or pass paths.asset_root=...
+  run_root: ${oc.env:BASISFLOW_RUN_ROOT}         # or pass paths.run_root=...
+  out_dir: ${paths.run_root}/basis_${backbone.name}
+  # prompts (the caption table of the training set): set by prompts/<name>.yaml
+
+sampling:
+  fit_count: 5000                # trajectories the basis is fitted on (distinct prompts); the prompt
+                                 # draw and the noise seeds follow backbone.sample_tag / sample_seed
+
+collect:
+  device: cuda:0
+  compile: null                  # torch.compile the teacher: null | default | max-autotune-no-cudagraphs ...
+                                 # faster, but not bitwise the uncompiled teacher (keep null to reproduce
+                                 # released artifacts)
+  shard_size: 8                  # trajectories per shard file; a finished shard is never recomputed
+  num_workers: 1                 # split the shards over several processes / GPUs ...
+  worker: 0                      # ... this process takes the shards with index % num_workers == worker
+
+fit:
+  ranks: [0, 1, 2, 3, 4, 6, 8]   # stored as basis_K<rank>; the student uses K = 4, the corpus stores K = 8
+
+hydra:                           # Hydra writes no files of its own
+  output_subdir: null
+  run:
+    dir: .
+  job:
+    chdir: false
