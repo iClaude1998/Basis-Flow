@@ -6,7 +6,7 @@ Yunxiang Liu<sup>1</sup>, Shuai Fu<sup>1</sup>, Zicheng Duan<sup>1</sup>, Yiping
 
 <sup>1</sup>Australian Institute for Machine Learning (AIML), Adelaide University &nbsp;·&nbsp; <sup>2</sup>Shanghai Jiao Tong University, China
 
-Official implementation · [arXiv:2612.12152](https://arxiv.org/abs/2612.12152) · [Weights 🤗](https://huggingface.co/CollabYX/BasisFlow) · [Project page](https://huggingface.co/spaces/CollabYX/BasisFlow)
+Official implementation · [arXiv:2612.12152](https://arxiv.org/abs/2612.12152) · [Weights 🤗](https://huggingface.co/a1233646/BasisFlow) · [Project page](https://huggingface.co/spaces/a1233646/BasisFlow)
 
 <p align="center">
   <img src="assets/overview.png" width="100%" alt="BasisFlow overview">
@@ -104,7 +104,7 @@ export BASISFLOW_RUN_ROOT=/path/to/runs         # one folder per training run
 | `Sana_1600M_1024px_BF16_diffusers/` | pretrained SANA-1.6B, teacher and student trunk | Hugging Face `Efficient-Large-Model/Sana_1600M_1024px_BF16_diffusers` |
 | `dinov2_vitl14/model.safetensors` | discriminator feature network | Hugging Face `timm/vit_large_patch14_dinov2.lvd142m` |
 | `clip-vit-large-patch14/` | text embedding of the discriminator | Hugging Face `openai/clip-vit-large-patch14` |
-| `pca_basis.npz` | the frozen temporal basis | Hugging Face [`CollabYX/BasisFlow`](https://huggingface.co/CollabYX/BasisFlow), or `basis_extraction.py` |
+| `pca_basis.npz` | the frozen temporal basis | Hugging Face [`a1233646/BasisFlow`](https://huggingface.co/a1233646/BasisFlow), or `basis_extraction.py` |
 | `oracle_coeff_corpus_v1/` | training samples and their teacher targets | not released (537 GB): `teacher_corpus.py step=manifest` and train with `corpus.mode=online`, or collect it with `teacher_corpus.py` |
 
 Shipped in [`assets/`](assets): the interval design of the equation loss, the fixed evaluation sets, the
@@ -118,13 +118,13 @@ see [`configs/prompts/`](configs/prompts) for other formats). It is not needed f
 
 ## Sampling
 
-With the released weights ([Hugging Face `CollabYX/BasisFlow`](https://huggingface.co/CollabYX/BasisFlow):
+With the released weights ([Hugging Face `a1233646/BasisFlow`](https://huggingface.co/a1233646/BasisFlow):
 the EMA weights of the LoRA adapters and the trajectory head of the 12k-update 4-NFE and 1-NFE students,
 547 MB each; SANA-1.6B itself comes from its own repository):
 
 ```bash
-hf download CollabYX/BasisFlow pca_basis.npz --local-dir $BASISFLOW_ASSET_ROOT
-hf download CollabYX/BasisFlow basisflow_sana_4step.safetensors basisflow_sana_1step.safetensors --local-dir weights
+hf download a1233646/BasisFlow pca_basis.npz --local-dir $BASISFLOW_ASSET_ROOT
+hf download a1233646/BasisFlow basisflow_sana_4step.safetensors basisflow_sana_1step.safetensors --local-dir weights
 python evaluation.py task=sana_4step inference.checkpoint=weights/basisflow_sana_4step.safetensors \
     inference.prompt="a red fox in the snow"
 python evaluation.py task=sana_1step inference.checkpoint=weights/basisflow_sana_1step.safetensors \
