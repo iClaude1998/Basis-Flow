@@ -2,7 +2,9 @@
 
 **BasisFlow: Accelerating Flow Matching Model via Global Temporal-Basis Distillation**
 
-Yunxiang Liu, Shuai Fu, Zicheng Duan, Yiping Ji, Chang Dong, Lishan Yang, Lin Xiu, Johan Verjans, Zhibin Liao
+Yunxiang Liu<sup>1</sup>, Shuai Fu<sup>1</sup>, Zicheng Duan<sup>1</sup>, Yiping Ji<sup>1</sup>, Chang Dong<sup>1</sup>, Lishan Yang<sup>1</sup>, Lin Xiu<sup>2</sup>, Johan Verjans<sup>1</sup>, Zhibin Liao<sup>1</sup>
+
+<sup>1</sup>Australian Institute for Machine Learning (AIML), Adelaide University &nbsp;·&nbsp; <sup>2</sup>Shanghai Jiao Tong University, China
 
 Official implementation · [arXiv:2612.12152](https://arxiv.org/abs/2612.12152)
 
