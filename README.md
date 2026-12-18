@@ -6,7 +6,7 @@ Yunxiang Liu<sup>1</sup>, Shuai Fu<sup>1</sup>, Zicheng Duan<sup>1</sup>, Yiping
 
 <sup>1</sup>Australian Institute for Machine Learning (AIML), Adelaide University &nbsp;·&nbsp; <sup>2</sup>Shanghai Jiao Tong University, China
 
-Official implementation · [arXiv:2612.12152](https://arxiv.org/abs/2612.12152)
+Official implementation · [arXiv:2612.12152](https://arxiv.org/abs/2612.12152) · [Weights 🤗](https://huggingface.co/CollabYX/BasisFlow) · [Project page](https://huggingface.co/spaces/CollabYX/BasisFlow)
 
 <p align="center">
   <img src="assets/overview.png" width="100%" alt="BasisFlow overview">
@@ -104,30 +104,39 @@ export BASISFLOW_RUN_ROOT=/path/to/runs         # one folder per training run
 | `Sana_1600M_1024px_BF16_diffusers/` | pretrained SANA-1.6B, teacher and student trunk | Hugging Face `Efficient-Large-Model/Sana_1600M_1024px_BF16_diffusers` |
 | `dinov2_vitl14/model.safetensors` | discriminator feature network | Hugging Face `timm/vit_large_patch14_dinov2.lvd142m` |
 | `clip-vit-large-patch14/` | text embedding of the discriminator | Hugging Face `openai/clip-vit-large-patch14` |
-| `pca_basis.npz` | the frozen temporal basis | released with the paper *(link to be added)*, or `basis_extraction.py` |
-| `oracle_coeff_corpus_v1/` | training samples and their teacher targets | released with the paper *(link to be added)*, or `teacher_corpus.py` |
+| `pca_basis.npz` | the frozen temporal basis | Hugging Face [`CollabYX/BasisFlow`](https://huggingface.co/CollabYX/BasisFlow), or `basis_extraction.py` |
+| `oracle_coeff_corpus_v1/` | training samples and their teacher targets | not released (537 GB): `teacher_corpus.py step=manifest` and train with `corpus.mode=online`, or collect it with `teacher_corpus.py` |
 
 Shipped in [`assets/`](assets): the interval design of the equation loss, the fixed evaluation sets, the
 list of excluded training samples and the caption rows reserved for the basis fit.
 
 The preparation scripts additionally read the training caption table, expected at
 `dataset/labels_cleaned.tsv` (one record per line: `<image name> <TAB> <caption> <TAB> <aesthetic score> <TAB> <url>`;
-see [`configs/prompts/`](configs/prompts) for other formats). It is not needed for training on the
-released corpus or for sampling.
+see [`configs/prompts/`](configs/prompts) for other formats). It is not needed for sampling.
 
 `python main.py task=sana_4step mode=check` lists anything that is missing.
 
 ## Sampling
 
+With the released weights ([Hugging Face `CollabYX/BasisFlow`](https://huggingface.co/CollabYX/BasisFlow):
+the EMA weights of the LoRA adapters and the trajectory head of the 12k-update 4-NFE and 1-NFE students,
+547 MB each; SANA-1.6B itself comes from its own repository):
+
 ```bash
-python evaluation.py task=sana_4step inference.prompt="a red fox in the snow"
-python evaluation.py task=sana_1step inference.prompts_file=prompts.txt inference.seed=42 \
-    inference.checkpoint=/path/to/checkpoint-s012000-d018000
+hf download CollabYX/BasisFlow pca_basis.npz --local-dir $BASISFLOW_ASSET_ROOT
+hf download CollabYX/BasisFlow basisflow_sana_4step.safetensors basisflow_sana_1step.safetensors --local-dir weights
+python evaluation.py task=sana_4step inference.checkpoint=weights/basisflow_sana_4step.safetensors \
+    inference.prompt="a red fox in the snow"
+python evaluation.py task=sana_1step inference.checkpoint=weights/basisflow_sana_1step.safetensors \
+    inference.prompts_file=prompts.txt inference.seed=42
 ```
 
-Without `inference.checkpoint` the latest checkpoint of the task's run folder is used. EMA weights are
-the default (`inference.weights=raw` for the raw ones). Image `i` starts from the noise of seed
-`inference.seed + i`; PNGs and a `samples.json` are written to `<run folder>/samples`.
+`inference.checkpoint` also takes a training checkpoint folder (`<run folder>/checkpoints/checkpoint-s012000-d018000`);
+without it the latest checkpoint of the task's run folder is used. EMA weights are the default
+(`inference.weights=raw` for the raw ones of a training checkpoint). Image `i` starts from the noise of seed
+`inference.seed + i`; PNGs and a `samples.json` are written to `<run folder>/samples`
+(`inference.out_dir` to change it). `inference.export=<file>.safetensors` writes the EMA weights of a
+training checkpoint in the released format instead of sampling.
 
 ## Training
 
@@ -173,7 +182,7 @@ the teacher's 50-step trajectory from that noise. `corpus.mode` chooses where th
 | | `corpus.mode=offline` (default) | `corpus.mode=online` |
 |---|---|---|
 | Teacher targets | read from the precomputed corpus | computed by the frozen teacher when a sample is drawn |
-| Preparation | the released corpus, or `python teacher_corpus.py` (one trajectory per caption row; about 1.2 MB per sample) | `python teacher_corpus.py step=manifest` (CPU, seconds) |
+| Preparation | `python teacher_corpus.py` (one trajectory per caption row; about 1.2 MB per sample; the 537 GB corpus of the paper is not released) | `python teacher_corpus.py step=manifest` (CPU, seconds) |
 | Training cost | none extra | one teacher trajectory per paired sample |
 
 ```bash
@@ -243,8 +252,8 @@ third_party/SenseFlow the discriminator implementation (Apache-2.0)
 - **Precision.** The teacher runs entirely in bf16, including its time grid and Euler updates, and its
   trajectories define the targets. bf16 results are not bitwise portable across GPU models, and 50
   sampling steps amplify the difference, so targets recomputed on other hardware (or with a compiled
-  teacher) are not bitwise those of the released corpus — per-sample coefficients move by around 10 %.
-  To reproduce the released training exactly, use the released corpus in offline mode.
+  teacher) are not bitwise those of the corpus the released students were trained on — per-sample
+  coefficients move by around 10 %.
 - **Regenerating artifacts.** The preparation scripts reproduce the released sample manifests exactly on
   any machine. The basis file and the interval design are reproduced exactly from the same teacher
   trajectories; on hardware where the trajectories differ, regenerate basis, interval design and corpus
@@ -259,6 +268,13 @@ This code builds on [SANA](https://github.com/NVlabs/Sana) (teacher and student 
 [SenseFlow](third_party/SenseFlow) (discriminator, vendored under its Apache-2.0 license),
 DINOv2 and CLIP (frozen feature networks), and the diffusers, PEFT and Hydra libraries. Model weights and
 the caption data remain under their own licenses.
+
+## License
+
+The code is released under the [MIT License](LICENSE); [`third_party/SenseFlow`](third_party/SenseFlow)
+keeps its Apache-2.0 license. The released weights are MIT-licensed as well. They are adapters on top of
+SANA-1.6B (Apache-2.0), whose text encoder Gemma-2 is distributed under the Gemma Terms of Use; using the
+weights requires both.
 
 ## Citation
 

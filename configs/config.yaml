@@ -107,13 +107,14 @@ train:                           # run control; does not change the recipe
   wandb: true
 
 inference:                       # used by evaluation.py only
-  checkpoint: null               # checkpoint folder; null = latest in run_dir/checkpoints
+  checkpoint: null               # checkpoint folder or released *.safetensors; null = latest in run_dir/checkpoints
   weights: ema                   # ema | raw
   prompt: null                   # one prompt ...
   prompts_file: null             # ... or a text file with one prompt per line
   seed: 0                        # image i uses seed + i
   out_dir: ${paths.run_dir}/samples
   device: cuda:0
+  export: null                   # a *.safetensors path: write the EMA sampling weights of the checkpoint there and stop
 
 hydra:                           # Hydra writes no files of its own; main.py freezes the config into run_dir
   output_subdir: null

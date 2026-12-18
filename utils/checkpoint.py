@@ -26,6 +26,7 @@ from utils.io import atomic_write_json, sha_file
 from utils.rng import rng_state_bundle, rng_state_restore
 
 FORMAT = "basisflow_staged_v1"
+WEIGHTS_FORMAT = "basisflow_weights_v1"     # released sampling weights (one safetensors file)
 
 
 def tensor_hash(value):
@@ -173,11 +174,51 @@ def restore(ctx, path, ensure_gan, ensure_teacher):
 
 
 def load_inference_state(path):
-    """Read ``state.pt`` of a finished or intermediate checkpoint for sampling (no training context)."""
+    """Read what sampling needs from a training checkpoint folder (its ``state.pt``) or from a released
+    weights file (``*.safetensors``, see ``export_inference_weights``).  No training context."""
     path = Path(path)
+    if path.suffix == ".safetensors":
+        return load_released_weights(path)
     if not (path / "manifest.json").is_file() or not (path / "state.pt").is_file():
         raise FileNotFoundError(f"incomplete checkpoint: {path}")
     state = torch.load(path / "state.pt", map_location="cpu", weights_only=False, mmap=True)
     if state["format"] != FORMAT or state.get("check_mode", False):
         raise ValueError("unsupported or debug checkpoint")
     return state
+
+
+# ---------------------------------------------------------------- released sampling weights
+def export_inference_weights(checkpoint, out_file):
+    """Write the sampling weights of a training checkpoint — the EMA of the trajectory head and of the
+    LoRA adapters, in the student's parameter order — to one safetensors file, with what the sampler
+    checks (number of evaluations, hash of the temporal basis) and the training clocks as metadata.
+    The frozen SANA weights are not included."""
+    from safetensors.torch import save_file
+    state = load_inference_state(checkpoint)
+    names, shadow = state["ema"]["names"], state["ema"]["shadow"]
+    tensors = {n: t.detach().contiguous().clone() for n, t in zip(names, shadow)}
+    meta = {"format": WEIGHTS_FORMAT, "weights": "ema", "names": json.dumps(names),
+            "nfe": str(int(state["curriculum"]["nfe"])), "basis_sha256": str(state["input_hashes"]["basis"]),
+            "student_step": str(int(state["student_step"])), "d_step": str(int(state["d_step"]))}
+    out = Path(out_file)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.name + ".tmp")
+    save_file(tensors, str(tmp), metadata=meta)
+    os.replace(tmp, out)
+    return out
+
+
+def load_released_weights(path):
+    """A released weights file -> the subset of a checkpoint state that sampling reads."""
+    from safetensors import safe_open
+    with safe_open(str(path), framework="pt") as f:
+        meta = f.metadata() or {}
+        if meta.get("format") != WEIGHTS_FORMAT:
+            raise ValueError(f"not a BasisFlow weights file: {path}")
+        names = json.loads(meta["names"])
+        shadow = [f.get_tensor(n) for n in names]
+    return {"format": WEIGHTS_FORMAT, "released": True,
+            "ema": {"names": names, "shadow": shadow},
+            "curriculum": {"nfe": int(meta["nfe"])},
+            "input_hashes": {"basis": meta["basis_sha256"]},
+            "student_step": int(meta["student_step"]), "d_step": int(meta["d_step"])}

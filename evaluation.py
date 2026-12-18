@@ -3,6 +3,10 @@
     python evaluation.py task=sana_4step inference.prompt="a red fox in the snow"
     python evaluation.py task=sana_1step inference.prompts_file=prompts.txt inference.seed=42 \
         inference.checkpoint=/runs/sana_1step_12kg18kd/checkpoints/checkpoint-s012000-d018000
+    python evaluation.py task=sana_4step inference.prompt="a red fox in the snow" \
+        inference.checkpoint=/downloads/basisflow_sana_4step.safetensors          # released weights
+    python evaluation.py task=sana_4step inference.checkpoint=<checkpoint folder> \
+        inference.export=basisflow_sana_4step.safetensors                         # write such a file
 
 The sampler makes exactly ``nfe`` evaluations of the student.  Each evaluation predicts the trajectory
 parameters ``q = (v0, a1..a4)`` at the current state; the frozen temporal basis then integrates the
@@ -32,7 +36,7 @@ if str(REPO) not in sys.path:
 from models.backbones import build_backbone
 from models.student import build_student, load_weights
 from utils.basis import BasisIntegrator
-from utils.checkpoint import latest_checkpoint, load_inference_state
+from utils.checkpoint import export_inference_weights, latest_checkpoint, load_inference_state
 from utils.config import freeze, register_resolvers, validate
 from utils.io import sha_file
 from utils.rng import configure_precision
@@ -48,6 +52,8 @@ class BasisFlowSampler:
         dev = torch.device(device)
         configure_precision()
         state = load_inference_state(checkpoint)
+        if state.get("released") and weights != "ema":
+            raise ValueError("a released weights file holds the EMA weights only (inference.weights=ema)")
         self.nfe = int(cfg.schedule.nfe)
         if state["curriculum"]["nfe"] != self.nfe:
             raise ValueError(f"checkpoint was trained with nfe={state['curriculum']['nfe']}, config says {self.nfe}")
@@ -100,10 +106,16 @@ def main(cfg: DictConfig) -> None:
     cfg = freeze(cfg)
     validate(cfg)
     inf = cfg.inference
-    prompts = read_prompts(inf)
     checkpoint = Path(inf.checkpoint) if inf.checkpoint else latest_checkpoint(cfg.paths.run_dir)
     if checkpoint is None:
         raise SystemExit(f"no checkpoint under {cfg.paths.run_dir}/checkpoints; pass inference.checkpoint=<folder>")
+    if inf.export:
+        if str(inf.weights) != "ema":
+            raise SystemExit("only the EMA weights are exported (inference.weights=ema)")
+        out = export_inference_weights(checkpoint, inf.export)
+        print(f"wrote {out} ({out.stat().st_size / 2**20:.0f} MiB) from {checkpoint}", flush=True)
+        return
+    prompts = read_prompts(inf)
     sampler = BasisFlowSampler(cfg, checkpoint, weights=str(inf.weights), device=str(inf.device))
     out_dir = Path(inf.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
