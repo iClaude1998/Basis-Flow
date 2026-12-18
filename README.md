@@ -2,7 +2,9 @@
 
 **BasisFlow: Accelerating Flow Matching Model via Global Temporal-Basis Distillation**
 
-Official implementation (paper under review).
+Yunxiang Liu, Shuai Fu, Zicheng Duan, Yiping Ji, Chang Dong, Lishan Yang, Lin Xiu, Johan Verjans, Zhibin Liao
+
+Official implementation · [arXiv:2612.12152](https://arxiv.org/abs/2612.12152)
 
 <p align="center">
   <img src="assets/overview.png" width="100%" alt="BasisFlow overview">
@@ -259,10 +261,11 @@ the caption data remain under their own licenses.
 ## Citation
 
 ```bibtex
-@article{basisflow,
-  title  = {BasisFlow: Accelerating Flow Matching Model via Global Temporal-Basis Distillation},
-  author = {Anonymous},
-  note   = {Under review},
-  year   = {2026}
+@article{liu2026basisflow,
+  title   = {BasisFlow: Accelerating Flow Matching Model via Global Temporal-Basis Distillation},
+  author  = {Liu, Yunxiang and Fu, Shuai and Duan, Zicheng and Ji, Yiping and Dong, Chang and
+             Yang, Lishan and Xiu, Lin and Verjans, Johan and Liao, Zhibin},
+  journal = {arXiv preprint arXiv:2612.12152},
+  year    = {2026}
 }
 ```
