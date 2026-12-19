@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BasisFlow: Accelerating Flow Matching Model via Global Temporal-Basis Distillation</title>
+  <meta name="description" content="BasisFlow distills a flow-matching teacher into a few-step student that predicts the coefficients of a global temporal basis and integrates the velocity in closed form.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="BasisFlow: Accelerating Flow Matching Model via Global Temporal-Basis Distillation">
+  <meta property="og:description" content="A few-step flow-matching student that predicts the coefficients of a global temporal basis and integrates the velocity in closed form.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23363636'/%3E%3Cpath d='M5 21c5-14 9-14 11-5s6 9 11-5' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="katex/katex.min.css?v=0.19.1">
+  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="trajectory.css?v=8">
+  <script src="katex/katex.min.js?v=0.19.1" defer></script>
+  <script src="data.js?v=9" defer></script>
+  <script src="traj.js?v=3" defer></script>
+  <script src="app.js?v=7" defer></script>
+  <script src="trajectory.js?v=11" defer></script>
+</head>
+<body>
+
+<header class="hero">
+  <div class="container">
+    <h1>BasisFlow: Accelerating Flow Matching Model via Global Temporal&#8209;Basis Distillation</h1>
+    <p class="authors"><span>Yunxiang Liu<sup>1</sup></span>, <span>Shuai Fu<sup>1</sup></span>, <span>Zicheng Duan<sup>1</sup></span>, <span>Yiping Ji<sup>1</sup></span>, <span>Chang Dong<sup>1</sup></span>, <span>Lishan Yang<sup>1</sup></span>, <span>Lin Xiu<sup>2</sup></span>, <span>Johan Verjans<sup>1</sup></span>, <span>Zhibin Liao<sup>1</sup></span></p>
+    <p class="affiliations"><span><sup>1</sup>Australian Institute for Machine Learning (AIML), Adelaide University</span><span><sup>2</sup>Shanghai Jiao Tong University</span></p>
+    <div class="buttons">
+      <a class="button" href="https://arxiv.org/abs/2612.12152" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M4 1h5.5L13 4.5V15H4zm5 1v3h3M6 8h5v1H6zm0 2h5v1H6zm0 2h3v1H6z"/></svg>
+        Paper
+      </a>
+      <a class="button" href="https://github.com/iClaude1998/Basis-Flow" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.93-.89-1.18-.89-1.18-.73-.5.05-.49.05-.49.81.06 1.23.83 1.23.83.72 1.23 1.88.87 2.34.67.07-.52.28-.87.5-1.07-1.77-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>
+        Code
+      </a>
+      <a class="button" href="https://huggingface.co/a1233646/BasisFlow" target="_blank" rel="noopener">
+        <span class="hf" aria-hidden="true">&#129303;</span>
+        Models
+      </a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="container">
+    <figure>
+      <div class="carousel teaser" data-carousel aria-label="BasisFlow samples">
+        <div class="viewport">
+          <div class="track">
+          <div class="slide"><img src="img/teaser/laion65_00262.webp" width="768" height="768" alt="A tiger walking in the water"></div>
+          <div class="slide"><img src="img/teaser/laion65_03825.webp" width="768" height="768" alt="Mount Fuji and Lake Kawaguchi at dawn"></div>
+          <div class="slide"><img src="img/teaser/laion65_04421.webp" width="768" height="768" alt="Portrait with a silk satin floral headwrap"></div>
+          <div class="slide"><img src="img/teaser/laion65_03046.webp" width="768" height="768" alt="Watercolor cityscape painting"></div>
+          <div class="slide"><img src="img/teaser/laion65_00917.webp" width="768" height="768" alt="An iceberg above and below the water line"></div>
+          <div class="slide"><img src="img/teaser/laion65_04721.webp" width="768" height="768" alt="A realistic pencil portrait"></div>
+          <div class="slide"><img src="img/teaser/laion65_00996.webp" width="768" height="768" alt="Balloons in the mountains"></div>
+          <div class="slide"><img src="img/teaser/laion65_03749.webp" width="768" height="768" alt="Anime illustration of clouds, electricity and a girl in a landscape"></div>
+          <div class="slide"><img src="img/teaser/coco30k_024148.webp" width="768" height="768" alt="A basket with flowers and fruit"></div>
+          <div class="slide"><img src="img/teaser/laion65_01916.webp" width="768" height="768" alt="New York City in 1955 with the Empire State Building, black and white"></div>
+          <div class="slide"><img src="img/teaser/coco30k_019197.webp" width="768" height="768" alt="Two stuffed teddy bears sitting next to each other"></div>
+          </div>
+          <button class="nav prev" type="button" aria-label="Previous images" hidden>&#8249;</button>
+          <button class="nav next" type="button" aria-label="Next images" hidden>&#8250;</button>
+        </div>
+        <div class="dots"></div>
+      </div>
+      <figcaption>Samples from our 4-step student distilled from SANA-1.6B (1024&times;1024, no classifier-free guidance).</figcaption>
+    </figure>
+  </section>
+
+  <section class="container">
+    <h2>Abstract</h2>
+    <p class="abstract">Few-step flow-based generative models typically distill a teacher model into a student that predicts a shortcut towards denoised data. However, the misalignment between the teacher and student models&rsquo; trajectories leads to quality degradation of the distilled student model. In this paper, we propose BasisFlow, a distillation framework that comes from the analytic expression of the teacher trajectory. Our key observation is that teacher velocity residuals, obtained by subtracting each trajectory&rsquo;s initial velocity, admit an accurate low-rank temporal representation. Using uncentered temporal principal component analysis (PCA), we extract a compact basis defined over the entire flow-matching trajectory which is shared across samples. Together with the initial velocity and trajectory coefficients, this basis provides an analytic velocity approximation that can be integrated to reconstruct latent states at arbitrary times. BasisFlow trains a few-step student to predict these trajectory parameters and update its estimates across successive evaluations, using a multi-interval equation loss and image-level adversarial supervision. Experiments on LAION-Aesthetic and COCO 2014 demonstrate that our framework is comparable to state-of-the-art (SOTA) methods with less inference time.</p>
+  </section>
+
+  <section class="container">
+    <h2>BasisFlow Framework</h2>
+    <figure>
+      <a href="img/overview.webp" target="_blank" rel="noopener" title="Open the figure at full size">
+        <img src="img/overview-1200.webp" srcset="img/overview-1200.webp 1200w, img/overview.webp 2400w" sizes="(min-width: 1000px) 960px, 94vw" width="1200" height="722" loading="lazy" alt="Overview figure. Panel a: prior distillation methods. Panel b: the global temporal representation reconstructs teacher trajectories from an initial velocity and four coefficient fields. Panel c: the student predicts these fields and a frozen basis integrates them to the next state.">
+      </a>
+      <figcaption><b>(a)</b> Prior few-step distillation methods. <b>(b)</b> Along a teacher trajectory, the velocity is well described by its initial value plus a few <em>global</em> time functions shared by all samples; integrating this expansion reconstructs the teacher&rsquo;s states (shown for an in-domain and an out-of-domain prompt). <b>(c)</b> BasisFlow distills the coefficients: at each sampling step the student predicts the initial velocity and four coefficient fields, and the frozen basis integrates the velocity in closed form to the next state.</figcaption>
+    </figure>
+
+    <h3>One representation for the whole trajectory</h3>
+    <div class="traj" id="traj">
+      <div class="traj-top">
+        <figure class="traj-frame">
+          <canvas id="trajCanvas" width="512" height="512" role="img" aria-label="Current state of the teacher sampler, decoded"></canvas>
+          <span class="traj-t" id="trajT">t = 1.00</span>
+        </figure>
+        <figure class="traj-plot">
+          <div class="traj-legend" aria-hidden="true">
+            <span><i class="sw sw-teacher"></i>teacher, 50 steps</span>
+            <span><i class="sw sw-rec"></i>from <span data-tex="\mathbf{v}_0,\ \mathbf{a}_1,\dots,\mathbf{a}_4"></span> only</span>
+          </div>
+          <svg id="trajSvg" viewBox="0 0 460 440" role="img" aria-label="Teacher trajectory and its reconstruction from the global representation, projected to two dimensions"></svg>
+        </figure>
+      </div>
+
+      <div class="traj-fields">
+        <div class="traj-eq" data-tex="\mathbf{v}(t) \;\approx\; \mathbf{v}_0 + \sum_{k=1}^{4} \phi_k(t)\,\mathbf{a}_k" data-display></div>
+        <p class="traj-fields-title">One set of fields for the whole trajectory; only the weights <span data-tex="\phi_k(t)"></span> change with time.</p>
+        <div class="traj-field-row" id="trajFields"></div>
+      </div>
+
+      <div class="traj-controls">
+        <button type="button" class="traj-play" id="trajPlay" aria-label="Play">&#9654;</button>
+        <div class="traj-slider">
+          <input type="range" id="trajRange" min="0" max="50" value="0" step="1" aria-label="Teacher sampling step, from noise (left) to image (right)">
+          <div class="traj-ticks" id="trajTicks" aria-hidden="true"></div>
+        </div>
+      </div>
+      <p class="traj-caption" id="trajCaption"></p>
+    </div>
+  </section>
+
+  <section class="container">
+    <h2>Experimental Results</h2>
+
+    <h3>Quantitative comparison</h3>
+    <div class="table-wrap">
+      <table>
+        <caption>LAION-Aesthetic (5K prompts)</caption>
+        <thead><tr><th>Method</th><th>Speed (ms) &darr;</th><th>FID-T &darr;</th><th>KID-T (&times;10<sup>3</sup>) &darr;</th><th>CMMD-T &darr;</th><th>LPIPS-T &darr;</th><th>Rank &darr;</th></tr></thead>
+        <tbody>
+          <tr><td>SDXL-Lightning</td><td>475</td><td>25.39</td><td>7.396</td><td>0.1682</td><td>0.563</td><td>7.00</td></tr>
+          <tr><td>LADD</td><td>471</td><td>21.37</td><td>3.928</td><td>0.1266</td><td>0.667</td><td>6.50</td></tr>
+          <tr><td>AYF</td><td>473</td><td>14.87</td><td>1.950</td><td>0.0538</td><td>0.475</td><td>4.00</td></tr>
+          <tr><td>MFD</td><td>464</td><td>23.19</td><td>6.205</td><td>0.2206</td><td>0.528</td><td>6.50</td></tr>
+          <tr><td>SenseFlow</td><td>474</td><td>14.88</td><td>2.376</td><td>0.0413</td><td>0.643</td><td>5.00</td></tr>
+          <tr><td>DMD2</td><td>473</td><td>12.96</td><td>1.164</td><td>0.0323</td><td>0.647</td><td>4.00</td></tr>
+          <tr><td>&pi;-Flow</td><td>547</td><td><b>10.91</b></td><td>0.966</td><td>0.0228</td><td><b>0.380</b></td><td><b>1.50</b></td></tr>
+          <tr class="ours"><td>BasisFlow (ours)</td><td><b>460</b></td><td>11.27</td><td><b>0.740</b></td><td><b>0.0135</b></td><td>0.402</td><td><b>1.50</b></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <caption>COCO 2014 (30K captions)</caption>
+        <thead><tr><th>Method</th><th>FID-T &darr;</th><th>FID &darr;</th><th>KID-T (&times;10<sup>3</sup>) &darr;</th><th>CMMD-T &darr;</th><th>LPIPS-T &darr;</th><th>Rank &darr;</th></tr></thead>
+        <tbody>
+          <tr><td>SDXL-Lightning</td><td>13.58</td><td>20.00</td><td>4.436</td><td>0.1536</td><td>0.566</td><td>5.40</td></tr>
+          <tr><td>LADD</td><td>9.00</td><td>23.41</td><td>1.909</td><td>0.0574</td><td>0.656</td><td>6.00</td></tr>
+          <tr><td>AYF</td><td>15.36</td><td>19.03</td><td>5.435</td><td>0.1388</td><td>0.498</td><td>5.00</td></tr>
+          <tr><td>MFD</td><td>23.46</td><td>24.88</td><td>10.571</td><td>0.4615</td><td>0.577</td><td>7.40</td></tr>
+          <tr><td>SenseFlow</td><td>6.11</td><td>20.61</td><td>1.151</td><td>0.0509</td><td>0.643</td><td>4.80</td></tr>
+          <tr><td>DMD2</td><td>4.16</td><td>21.19</td><td><b>0.444</b></td><td>0.0193</td><td>0.641</td><td>3.80</td></tr>
+          <tr><td>&pi;-Flow</td><td><b>3.18</b></td><td>19.58</td><td>0.464</td><td><b>0.0165</b></td><td><b>0.415</b></td><td><b>1.80</b></td></tr>
+          <tr class="ours"><td>BasisFlow (ours)</td><td>4.05</td><td><b>18.60</b></td><td>0.451</td><td>0.0181</td><td>0.437</td><td><b>1.80</b></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Qualitative comparison</h3>
+    <div class="viewer" id="viewer">
+      <div class="tabs" role="tablist" aria-label="Prompt set" id="setTabs"></div>
+      <div class="rail" id="rail" role="group" aria-label="Prompts"></div>
+      <div class="viewer-grid">
+        <div class="cmp" id="cmp">
+          <img class="cmp-img" id="cmpB" alt="" width="1024" height="1024">
+          <img class="cmp-img cmp-a" id="cmpA" alt="" width="1024" height="1024">
+          <span class="cmp-tag cmp-tag-a">Teacher &middot; 50 steps</span>
+          <span class="cmp-tag cmp-tag-b" id="cmpTagB"></span>
+          <span class="cmp-handle" aria-hidden="true"><span></span></span>
+          <input class="cmp-range" id="cmpRange" type="range" min="0" max="100" value="50" step="1" aria-label="Position of the divider between the teacher image and the student image">
+        </div>
+        <div class="panel">
+          <p class="panel-cat" id="rowCat"></p>
+          <blockquote class="prompt" id="rowPrompt"></blockquote>
+          <p class="panel-label" id="tilesLabel">Compare the teacher with</p>
+          <div class="tiles" id="tiles" role="group" aria-labelledby="tilesLabel"></div>
+        </div>
+      </div>
+      <noscript><p class="note">The comparison viewer needs JavaScript.</p></noscript>
+    </div>
+  </section>
+
+  <section class="container">
+    <h2>BibTeX</h2>
+    <pre class="bibtex"><code>@article{liu2026basisflow,
+  title   = {BasisFlow: Accelerating Flow Matching Model via Global Temporal-Basis Distillation},
+  author  = {Liu, Yunxiang and Fu, Shuai and Duan, Zicheng and Ji, Yiping and Dong, Chang and
+             Yang, Lishan and Xiu, Lin and Verjans, Johan and Liao, Zhibin},
+  journal = {arXiv preprint arXiv:2612.12152},
+  year    = {2026}
+}</code></pre>
+  </section>
+</main>
+
+<footer class="container">
+  <p>BasisFlow builds on <a href="https://github.com/NVlabs/Sana" target="_blank" rel="noopener">SANA</a>. Sample images are generated by the models named above them.</p>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,88 @@
+/* Interactive sampling-trajectory figure (prototype). */
+.traj {
+  --line: rgba(11, 11, 11, 0.1);
+  --ink: #222;
+  --ink-2: #5f6368;
+  --accent: #1a56c4;
+  --pos: #1a56c4;
+  --neg: #d9531e;
+  margin-top: 8px;
+}
+
+.traj-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 20px; align-items: stretch; }
+.traj-frame { position: relative; margin: 0; border-radius: 10px; overflow: hidden; background: #ddd; aspect-ratio: 1; }
+.traj-frame canvas { display: block; width: 100%; height: 100%; }
+.traj-t {
+  position: absolute; top: 10px; left: 10px; padding: 4px 9px; border-radius: 7px;
+  background: rgba(11, 11, 11, 0.68); color: #fff; font-size: 13px; font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.traj-plot { margin: 0; border: 1px solid var(--line); border-radius: 10px; background: #fafafa; }
+.traj-plot svg { display: block; width: 100%; height: 100%; }
+.traj-plot .path { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.traj-plot .anchor { fill: #fff; stroke: var(--ink); stroke-width: 2; }
+.traj-plot .anchor-label { font-size: 12px; fill: var(--ink-2); font-weight: 600; }
+.traj-plot .head { fill: var(--accent); stroke: #fff; stroke-width: 2; }
+.traj-plot .end { fill: var(--ink); }
+.traj-plot .axis { font-size: 11px; fill: #999; }
+.traj-plot .rec { fill: none; stroke: #d9531e; stroke-width: 2; stroke-dasharray: 5 4; stroke-linecap: round; }
+.traj-plot .legend { font-size: 12px; fill: var(--ink-2); }
+
+.traj-fields { margin-top: 10px; }
+.traj-eq { margin: 0; font-size: 1.15rem; }
+.traj-eq .katex-display { margin: 0.4em 0 0.2em; }
+.traj-plot { position: relative; }
+.traj-legend { position: absolute; top: 10px; right: 12px; display: grid; gap: 2px; font-size: 12.5px; color: var(--ink-2); pointer-events: none; }
+.traj-legend .sw { display: inline-block; width: 22px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 2.5px solid var(--accent); }
+.traj-legend .sw-rec { border-top: 2px dashed #d9531e; }
+.traj-legend .katex { font-size: 1.2em; }
+.traj-field figcaption .katex { font-size: 1.45em; }
+.traj-val .katex { font-size: 1.3em; }
+.traj-val .num { font-family: KaTeX_Main, "Times New Roman", serif; font-size: 1.3em; color: var(--ink); }
+.traj-fields-title { margin: 0 0 8px; font-size: 14px; color: var(--ink-2); }
+.traj-fields-title b { color: var(--ink); }
+.traj-field-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.traj-field { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 60px auto; gap: 2px; margin: 0; text-align: center; }
+.traj-field img { width: 100%; aspect-ratio: 1; border-radius: 6px; image-rendering: auto; }
+.traj-field figcaption { font-size: 14px; font-weight: 600; color: var(--ink); }
+.traj-field figcaption small { font-weight: 400; color: var(--ink-2); }
+.traj-bar { position: relative; border-left: 1px solid transparent; }
+.traj-bar::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid #c9c9c9; }
+.traj-bar span { position: absolute; left: 25%; right: 25%; border-radius: 3px; transition: height 0.08s; }
+.traj-bar span.pos { background: var(--pos); bottom: 50%; }
+.traj-bar span.neg { background: var(--neg); top: 50%; }
+.traj-val { font-size: 12px; color: var(--ink); white-space: nowrap; }
+
+.traj-controls { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
+.traj-play {
+  flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%;
+  background: #363636; color: #fff; font-size: 15px; cursor: pointer;
+}
+.traj-play:hover { background: #1f1f1f; }
+.traj-slider { position: relative; flex: 1; padding-bottom: 34px; }
+.traj-slider input { width: 100%; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.traj-ticks { position: absolute; left: 8px; right: 8px; top: 22px; height: 30px; }
+.traj-tick { position: absolute; transform: translateX(-50%); text-align: center; font-size: 11.5px; line-height: 1.25; color: var(--ink-2); white-space: nowrap; }
+.traj-tick::before { content: ""; display: block; width: 1px; height: 6px; margin: 0 auto 2px; background: #999; }
+.traj-tick.first { transform: none; text-align: left; }
+.traj-tick.first::before { margin-left: 0; }
+.traj-tick.last { transform: translateX(-100%); text-align: right; }
+.traj-tick.last::before { margin-right: 0; }
+.traj-tick b { color: var(--ink); }
+.traj-caption { margin: 6px 0 0; font-size: 0.85rem; color: #666; text-align: center; }
+
+@media (max-width: 760px) {
+  .traj-top { grid-template-columns: 1fr; }
+  .traj-plot { aspect-ratio: 460 / 440; }
+  .traj-field-row { gap: 6px; }
+  .traj-field figcaption { font-size: 12px; }
+  .traj-tick { font-size: 10px; }
+  .traj-tick .tt { display: none; }
+  .traj-tick .tw { display: none; }
+  .traj-slider { padding-bottom: 22px; }
+  .traj-val { white-space: normal; font-size: 10.5px; line-height: 1.3; }
+  .traj-val .katex, .traj-val .num { font-size: 1.15em; }
+  .traj-val .num { display: block; }
+  .traj-field figcaption .katex { font-size: 1.2em; }
+  .traj-field { grid-template-rows: auto auto 44px auto; }
+}
