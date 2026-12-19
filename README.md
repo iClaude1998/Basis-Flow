@@ -6,7 +6,7 @@ Yunxiang Liu<sup>1</sup>, Shuai Fu<sup>1</sup>, Zicheng Duan<sup>1</sup>, Yiping
 
 <sup>1</sup>Australian Institute for Machine Learning (AIML), Adelaide University &nbsp;·&nbsp; <sup>2</sup>Shanghai Jiao Tong University
 
-Official implementation · [arXiv:2612.12152](https://arxiv.org/abs/2612.12152) · [Weights 🤗](https://huggingface.co/a1233646/BasisFlow) · [Project page](https://huggingface.co/spaces/a1233646/BasisFlow)
+Official implementation · [arXiv:2612.12152](https://arxiv.org/abs/2612.12152) · [Weights 🤗](https://huggingface.co/a1233646/BasisFlow) · [Project page](https://iclaude1998.github.io/Basis-Flow/)
 
 <p align="center">
   <img src="assets/overview.png" width="100%" alt="BasisFlow overview">
