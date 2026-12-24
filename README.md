@@ -30,8 +30,9 @@ analytically to the next anchor.
   `x_r = x_t − (t − r) · B(t, r) q`, so a 4-NFE sampler evaluates the student at four anchors and a 1-NFE
   sampler once. No classifier-free guidance is used at inference.
 - **Training.** A multi-interval equation loss (`L_multi`) compares the prediction with the teacher's mean
-  velocity over several intervals of the trajectory; an image-space adversarial loss (`L_GAN`) with a
-  frozen vision-foundation-model discriminator is added in the last stage.
+  velocity over several intervals of the trajectory and, for the 4-NFE student, an endpoint loss corrects
+  the endpoint read from every sampling anchor; an image-space adversarial loss (`L_GAN`) with a frozen
+  vision-foundation-model discriminator is added in the last stage.
 
 ## Results
 
@@ -150,14 +151,21 @@ Both tasks make 12,000 student and 18,000 discriminator optimizer updates:
 
 | Student updates | 4-NFE (`sana_4step`) | 1-NFE (`sana_1step`) |
 |---|---|---|
-| first stage | 0 → 4,000: equation loss at the noise anchor | 0 → 8,500: equation loss |
-| second stage | 4,000 → 8,500: four-anchor supervision (equation loss + endpoint loss + intra-segment guidance) | — |
+| 0 → 8,500 | four-anchor supervision from the first update: 0.375 · `L_multi` (E2–E5) + 0.375 · endpoint loss | equation loss (E1–E5) |
 | at 8,500 | 500 discriminator-only warm-up updates | 500 discriminator-only warm-up updates |
 | 8,500 → 12,000 | four-anchor supervision + adversarial loss | equation loss + adversarial loss |
 
 The adversarial weight ramps from 0 to 2 over 1,000 updates, with 5 discriminator updates per student
-update. A student update uses a global batch of 32 over 2 GPUs with 4 gradient micro-batches each; the
-backbone is frozen in bf16, LoRA and head are trained in fp32. All hyper-parameters are in
+update; for the 4-NFE student the adversarial term of an anchor `t` is weighted by `t²` (the paper's
+`(t_m − 1)²`, with the time running the other way), so earlier anchors gain more from it. A 4-NFE update
+uses 24 paired teacher trajectories, 6 per sampling anchor; a 1-NFE update uses 32. Both run on 2 GPUs
+with 4 gradient micro-batches each; the backbone is frozen in bf16, LoRA and head are trained in fp32.
+One optimizer and one EMA run through the whole schedule.
+
+> **Released weights.** The checkpoints on Hugging Face were trained with an earlier version of this
+> recipe: the 4-NFE student started with 4,000 one-step updates (equation loss E1–E5, then an optimizer
+> and EMA reset), added an intra-segment guidance loss on 8 extra samples per update, and weighted the
+> adversarial term by `(1 − t)²`. The current code implements the recipe as described in the paper. All hyper-parameters are in
 [`configs/config.yaml`](configs/config.yaml) and [`configs/task/`](configs/task); any value can be
 overridden on the command line (Hydra).
 
@@ -194,7 +202,7 @@ Both modes share the sample manifest and the same code path for the targets, the
 identical, and a run may switch mode when it resumes. Online mode is meant for getting started on a new
 model without building a corpus first; for a full-length run it costs about as much teacher compute as
 the corpus itself (a trajectory takes about 3 s on an RTX PRO 6000, and a 12k-update run draws about
-200k of them per GPU). `corpus.compile_teacher` compiles the teacher with `torch.compile` and makes a
+150k–200k of them per GPU). `corpus.compile_teacher` compiles the teacher with `torch.compile` and makes a
 trajectory about 1.5× faster after a few minutes of compilation.
 
 ## Applying BasisFlow to another model
@@ -238,7 +246,7 @@ interval_design.py    interval ends and read-out matrix of the equation loss
 teacher_corpus.py     training samples and their teacher targets (offline corpus / online manifest)
 configs/              Hydra configuration: config.yaml (method), backbone/ (model), task/ (schedule), prompts/
 models/               backbones/ (model interface + SANA), student, trajectory head, teacher, discriminator
-loss/                 multi_interval.py (L_multi), trajectory.py (endpoint, guidance), adversarial.py (L_GAN)
+loss/                 multi_interval.py (L_multi), trajectory.py (endpoint), adversarial.py (L_GAN)
 utils/                temporal basis and analytic integration, schedule, data, checkpoints, logging
 assets/               interval design, evaluation sets, exclusion lists, figures
 third_party/SenseFlow the discriminator implementation (Apache-2.0)

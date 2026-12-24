@@ -33,28 +33,27 @@ import numpy as np
 import torch
 from safetensors import safe_open
 
-from utils.basis import sample_intermediate_time
 from utils.io import atomic_write_text, sha_file
 from utils.prompts import sample_id
-from utils.rng import counter_rng, counter_torch_generator
-from utils.schedule import N_SEGMENTS, SEGMENTS
+from utils.rng import counter_rng
+from utils.schedule import N_SEGMENTS
 
 SHARD_SIZE = 128
 K_STORE = 8                      # basis coefficients stored per sample (the student predicts the first 4)
 READ_RETRIES = 5
 
-# batch algebra of a four-anchor update, per rank: 4 micro-batches of 3 paired + 1 guidance sample
-PER_RANK_PAIRED, PER_RANK_ISG = 12, 4
-MICRO_PAIRED, MICRO_ISG = 3, 1
-ISG_TIME_DRAWS = 64              # deterministic rejection pool for the intermediate time s
+# batch algebra of a four-anchor update, per rank: 4 micro-batches (one per anchor) of 3 paired samples
+PER_RANK_PAIRED = 12
+MICRO_PAIRED = 3
 
-# counter-stream ids (never renumber: they address the data assignment of every update)
-STREAMS = {"anchor_perm": 1, "paired_pos_perm": 2, "isg_s": 3, "isg_uid": 4, "isg_noise": 5}
+# counter-stream ids (never renumber: they address the data assignment of every update; 3-5 are retired)
+STREAMS = {"anchor_perm": 1, "paired_pos_perm": 2}
 GAN_STREAMS = {"gan_uid": 11, "gan_anchor": 12, "diffaug": 13}
 GAN_PHASE = {"warmup": 0, "joint": 1}
 GAN_ROLE = {"d_real": 0, "d_fake": 1, "g_fake": 2}
 
 N_EVAL_VAL, N_EVAL_TRAIN, N_EVAL_NEWNOISE, N_EVAL_VAL_FULL = 64, 64, 64, 256
+# a historical identity string: it seeds the fixed evaluation sets, so it must not change
 EVAL_SETS_TAG = "BASISFLOW_FOUR_STEP_MULTIANCHOR_ENDPOINT_ISG_TEACHER_VFM_ADV_30K_V1_SCRATCH"
 
 
@@ -364,33 +363,18 @@ class PairedSequence:
 
 
 # ------------------------------------------------------------------ four-anchor assignment
-def anchor_plan(run_seed, n_train, rank: int, step: int):
+def anchor_plan(run_seed, rank: int, step: int):
     """Assignment of one four-anchor update on one rank.
 
     -> {"anchor_order": [a_0..a_3]            anchor trained by micro-batch m
-        "paired_groups": [[3 positions] x 4]  which of the rank's 12 paired slots go to that micro-batch
-        "isg": [4 descriptors]}               one guidance sample per micro-batch, at the same anchor
+        "paired_groups": [[3 positions] x 4]} which of the rank's 12 paired slots go to that micro-batch
 
     Both permutations are counter-based (seed, stream, rank, step): a data position never stays bound to
     one anchor, and a resume reproduces the assignment without stored generator state."""
     a_order = counter_rng(run_seed, STREAMS["anchor_perm"], rank, step).permutation(N_SEGMENTS).tolist()
     pos = counter_rng(run_seed, STREAMS["paired_pos_perm"], rank, step).permutation(PER_RANK_PAIRED).tolist()
     groups = [sorted(pos[m * MICRO_PAIRED:(m + 1) * MICRO_PAIRED]) for m in range(N_SEGMENTS)]
-    g_s = counter_rng(run_seed, STREAMS["isg_s"], rank, step).random(size=(PER_RANK_ISG, ISG_TIME_DRAWS))
-    g_u = counter_rng(run_seed, STREAMS["isg_uid"], rank, step).integers(0, n_train, size=PER_RANK_ISG).tolist()
-    isg = []
-    for m in range(PER_RANK_ISG):
-        j = int(a_order[m])
-        t, r = SEGMENTS[j]
-        isg.append({"m": m, "anchor": j, "t": float(t), "r": float(r),
-                    "s": sample_intermediate_time(t, r, g_s[m]), "train_index": int(g_u[m])})
-    return {"anchor_order": [int(a) for a in a_order], "paired_groups": groups, "isg": isg}
-
-
-def isg_noise(run_seed, rank, step, m, latent_shape):
-    """Fresh Gaussian start noise of guidance sample m."""
-    gen = counter_torch_generator(run_seed, STREAMS["isg_noise"], rank, step, m)
-    return torch.randn((1, *latent_shape), generator=gen)[0]
+    return {"anchor_order": [int(a) for a in a_order], "paired_groups": groups}
 
 
 # ------------------------------------------------------------------ adversarial sampling

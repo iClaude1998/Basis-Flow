@@ -1,4 +1,4 @@
-"""State-space losses of the four-anchor stage (4-NFE student only)."""
+"""State-space loss of the four-anchor supervision (4-NFE student only)."""
 from __future__ import annotations
 
 
@@ -12,11 +12,3 @@ def endpoint_loss(x_hat_end, x_end_teacher, e4):
     n = x_hat_end.shape[0]
     return (x_hat_end.reshape(n, -1) - x_end_teacher.reshape(n, -1).detach()).pow(2).mean(dim=1) / e4
 
-
-def isg_loss(x_pred, x_target):
-    """Intra-segment guidance: L_ISG = mean_d ( x_pred - sg(x_target) )^2     -> [n]
-
-    x_pred   = S(x_t; t -> r), the student's direct advance over one segment (carries the gradient);
-    x_target = one guided teacher Euler step x_t -> x_s, then the student from s to r (no gradient)."""
-    n = x_pred.shape[0]
-    return (x_pred.reshape(n, -1) - x_target.detach().reshape(n, -1)).pow(2).mean(dim=1)

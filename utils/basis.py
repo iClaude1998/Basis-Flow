@@ -57,18 +57,6 @@ def bf16_time(t) -> float:
     return float(torch.tensor(float(t), dtype=torch.float64).to(torch.bfloat16))
 
 
-def sample_intermediate_time(t: float, r: float, u_pool) -> float:
-    """A time s in the OPEN interval (r, t), realised in the frozen bf16 coordinate.
-
-    Draws whose realisation lands on either endpoint are rejected; the next value of the (deterministic,
-    step-addressed) pool is used."""
-    for u in u_pool:
-        s = bf16_time(r + (t - r) * float(u))
-        if r < s < t:
-            return s
-    raise RuntimeError(f"no admissible s in ({r}, {t}) after {len(u_pool)} draws")
-
-
 class TemporalBasis:
     """Cumulative integrals of the K = 4 basis on the realised grid (fp64 NumPy core)."""
 

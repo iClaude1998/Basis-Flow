@@ -6,7 +6,7 @@
     D(I, text embedding, psi(I_T))     the discriminator also sees the teacher image's DINO features
 
     L_D   = E[relu(1 - D(real))] + E[relu(1 + D(fake))]
-    L_adv = -E[ omega(t_j) * D(fake) ]            omega(t) = (1 - t)^2   (1 for the one-step student)
+    L_adv = -E[ omega(t_j) * D(fake) ]            omega(t) = t^2  (the paper's (t_m - 1)^2; 1 at the noise)
     L_G   = L_supervised + lambda_adv(n) * L_adv
 
 Real and fake share the sample: same prompt, same noise.  Sampling is counter-based and separate from

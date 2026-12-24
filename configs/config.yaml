@@ -40,7 +40,7 @@ paths:
 
 batch:
   world_size: 2                  # ranks (GPUs)
-  global_batch: 32               # samples per student update, over all ranks
+  global_batch: 24               # paired samples per student update, over all ranks (set per task)
   gradient_accumulation: 4       # micro-batches per rank per update
 
 runtime:
@@ -69,8 +69,7 @@ optimizer:                       # AdamW, two parameter groups: head and LoRA
   head_lr_final: 3.0e-5
   head_warmup: 500
   head_clip: 5.0
-  head_cosine_horizon_pretrain: 20000        # set per task
-  head_cosine_horizon_multianchor: 60000
+  head_cosine_horizon: 60000     # set per task
   lora_lr: 5.0e-5
   lora_warmup: 1000
   lora_clip: 1.0
@@ -79,11 +78,10 @@ optimizer:                       # AdamW, two parameter groups: head and LoRA
   weight_decay: 0.0
 
 loss:
-  lambda_cos: 1.0                # cosine term inside each of the five equations
-  w_five_eq: 0.5                 # multi-anchor stage: 0.5 * five-equation + 0.5 * endpoint ...
-  w_endpoint: 0.5
-  lambda_isg: 1.0                # ... + intra-segment guidance on the 8 guidance samples
-                                 # (the teacher's guidance scale is backbone.teacher.guidance_scale)
+  lambda_cos: 1.0                # cosine term inside each equation
+  equations: [1, 2, 3, 4]        # supervised equations, 0..4 = E1..E5 of the paper (set per task)
+  w_multi: 0.375                 # 4-NFE: 0.375 * multi-interval equation loss ...
+  w_endpoint: 0.375              # ... + 0.375 * endpoint loss (both averaged over the paired samples)
 
 discriminator:                   # SenseFlow VFM discriminator heads, bitsandbytes AdamW8bit
   lr_start: 5.0e-6

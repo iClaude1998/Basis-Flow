@@ -104,7 +104,7 @@ class RunLogger:
         for variant in ("raw", "ema"):
             for split in ("val", "train"):
                 rs = [r for r in flat if r["variant"] == variant and r["split"] == split]
-                for key in ("L5", "endpoint_rel", "endpoint_rel_one_step", "psnr_db"):
+                for key in ("L_multi", "endpoint_rel", "endpoint_rel_one_step", "psnr_db"):
                     vs = [r[key] for r in rs if key in r]
                     if vs:
                         metrics[f"eval/{variant}/{split}/{key}"] = float(np.mean(vs))

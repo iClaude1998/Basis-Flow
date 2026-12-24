@@ -74,10 +74,16 @@ def validate(cfg):
     if str(cfg.corpus.mode) not in ("offline", "online"):
         raise ValueError("corpus.mode must be offline or online")
     b, r = cfg.batch, cfg.runtime
-    # The multi-anchor batch algebra (3 paired + 1 guidance sample per micro-batch, one micro-batch per
-    # anchor) is written for exactly this layout.
-    if (b.world_size, b.global_batch, b.gradient_accumulation) != (2, 32, 4):
-        raise ValueError("the trainer is defined for 2 ranks, global batch 32, 4 gradient micro-batches")
+    from utils.schedule import PAIRED_PER_UPDATE
+    # The multi-anchor batch algebra (3 paired samples per micro-batch, one micro-batch per anchor) is
+    # written for exactly this layout.
+    batch = PAIRED_PER_UPDATE.get(int(cfg.schedule.nfe))
+    if (b.world_size, b.global_batch, b.gradient_accumulation) != (2, batch, 4):
+        raise ValueError(f"the {cfg.schedule.nfe}-NFE trainer is defined for 2 ranks, global batch {batch}, "
+                         "4 gradient micro-batches")
+    rows = [int(j) for j in cfg.loss.equations]
+    if not rows or rows != sorted(set(rows)) or not set(rows) <= {0, 1, 2, 3, 4}:
+        raise ValueError("loss.equations must be a sorted subset of 0..4 (E1..E5)")
     if r.precision != "bfloat16" or r.tf32 is not False:
         raise ValueError("the recipe requires a bf16 backbone with TF32 disabled")
     if not 0 < float(r.memory_fraction) <= 1:

@@ -5,7 +5,7 @@
 #                    at 8500         500 discriminator-only warm-up updates
 #                    8500 -> 12000   five-equation + adversarial term, 5 D updates per G
 #
-# No multi-anchor stage, no guidance samples, no teacher queries, no optimizer reset.
+# No multi-anchor stage, no teacher queries, no optimizer reset.
 defaults:
   - override /backbone: sana
 
@@ -14,16 +14,20 @@ run_name: sana_1step_12kg18kd
 schedule:
   nfe: 1
   total_updates: 12000
-  pretrain_updates: 8500
   gan_start: 8500
   gan_ramp: 1000
   d_warmup: 500
   d_per_g: 5
   gan_weight: 2.0
 
+batch:
+  global_batch: 32
+
+loss:
+  equations: [0, 1, 2, 3, 4]                 # all five equations, E1-E5
+
 optimizer:
-  head_cosine_horizon_pretrain: 12000        # the head cosine reaches its floor at the last update
-  head_cosine_horizon_multianchor: 60000     # unused: this student never enters the multi-anchor stage
+  head_cosine_horizon: 12000                 # the head cosine reaches its floor at the last update
 
 runtime:
   deterministic: true

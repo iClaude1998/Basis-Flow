@@ -1,13 +1,10 @@
 """The frozen teacher: a pretrained backbone with classifier-free guidance.
 
-Two uses, one velocity field:
-
 * ``trajectory``  the teacher's reference Euler sampler from noise to data.  Everything the student is
                   supervised with comes from it: the global temporal basis (``basis_extraction.py``), the
                   interval design (``interval_design.py``) and the per-sample teacher targets, whether
                   they are precomputed (``teacher_corpus.py``) or computed during training.
-* ``velocity``    one guided velocity at an arbitrary state and time — the 4-NFE student's intra-segment
-                  guidance queries it at the student's own anchor states.
+* ``velocity``    one guided velocity at an arbitrary state and time.
 
 How the network is called, how guidance is combined and how a step is taken belong to the backbone.
 

@@ -85,8 +85,7 @@ def save_checkpoint(ctx, out, n, k):
     digests = assert_synced(ctx)
     if rank == 0:
         payload = {"format": FORMAT, "student_step": n, "d_step": k,
-                   "phase": plan.phase(n, k), "optimizer_phase": ctx.optimizer_phase,
-                   "optimizer_resets": ctx.optimizer_resets,
+                   "phase": plan.phase(n, k),
                    "head": ctx.student.head.state_dict(), "lora": lora_state(ctx.student),
                    "ema": ctx.ema.state_dict(), "optimizer": ctx.opt.state_dict(),
                    "d_heads": ctx.D.heads.state_dict() if ctx.D is not None else None,
@@ -124,7 +123,7 @@ def verify_manifest(path):
     return manifest
 
 
-def restore(ctx, path, ensure_gan, ensure_teacher):
+def restore(ctx, path, ensure_gan):
     """Load a checkpoint into the live training context.  Returns (student_step, d_step)."""
     rank, _ = rank_world()
     plan = ctx.schedule
@@ -147,13 +146,6 @@ def restore(ctx, path, ensure_gan, ensure_teacher):
     load_lora_state(ctx.student, saved["lora"])
     ctx.ema.load_state_dict(saved["ema"])
     ctx.opt.load_state_dict(saved["optimizer"])
-    ctx.optimizer_phase = saved["optimizer_phase"]
-    expected_phase = plan.optimizer_phase(n)
-    # A boundary save can be immediately before the weights-only transition into the multi-anchor stage.
-    if ctx.optimizer_phase != expected_phase and not (
-            plan.nfe == 4 and n == plan.pretrain_updates and ctx.optimizer_phase == "pretrain"):
-        raise RuntimeError("optimizer phase does not match student clock")
-    ctx.optimizer_resets = saved["optimizer_resets"]
     ctx.counts = saved["counters"]
     if saved["d_heads"] is not None:
         if n < plan.gan_start:
@@ -168,7 +160,6 @@ def restore(ctx, path, ensure_gan, ensure_teacher):
     rng = torch.load(path / f"rng_rank{rank}.pt", map_location="cpu", weights_only=False)
     if (rng["rank"], rng["student_step"], rng["d_step"]) != (rank, n, k):
         raise RuntimeError("per-rank RNG checkpoint mismatch")
-    ensure_teacher(ctx, n)
     rng_state_restore(rng["rng"])
     return n, k
 
