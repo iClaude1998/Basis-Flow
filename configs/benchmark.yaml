@@ -1,0 +1,29 @@
+# The paper's evaluation of a distilled student (benchmark.py): distances to the teacher (Table 1) and image
+# scores (Table 5).  Everything of config.yaml applies too; the student is chosen with task=... and
+# inference.checkpoint=... (default: the latest checkpoint of the task's run).
+defaults:
+  - config
+  - _self_
+
+step: all                        # prepare | images | speed | round1 | round2 | tables | all (all but prepare)
+name: ${run_name}                # the student's folder below paths.benchmark; one name per checkpoint
+datasets: [heldout, coco]        # LAION-Aesthetic held-out 5K, COCO 2014 30K
+skip: []                         # metrics to leave out: inception (FID, KID), clip (CMMD), lpips, scores (five
+                                 #   scores), vqascore, unifiedreward, terravis
+gpus: [0]                        # every stage runs one process per listed GPU
+limit: null                      # smoke test: only the first N images of every set, kept in smoke<N>/
+
+images:                          # part of an image's identity: bf16 rounding depends on the batch
+  student_batch: 8
+  teacher_batch: 4
+  decode_batch: 2
+
+python:                          # interpreters of the two environments of metrics/requirements
+  metrics: ${oc.env:BASISFLOW_METRICS_PYTHON,null}
+  judges: ${oc.env:BASISFLOW_JUDGES_PYTHON,null}
+judge_memory_fraction: 0.9       # GPU memory of the vLLM server (UnifiedReward 7B, then Gemma 4 31B)
+
+paths:
+  benchmark: ${paths.run_root}/benchmark
+  benchmark_assets: ${paths.asset_root}/benchmark        # filled by step=prepare
+  coco_images: ${paths.asset_root}/coco                  # holds val2014/, or train2017/ and val2017/

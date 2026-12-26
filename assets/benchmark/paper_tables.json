@@ -1,0 +1,236 @@
+{
+  "table1": {
+    "SDXL-Lightning": {
+      "nfe": 4,
+      "speed_ms": 475,
+      "heldout": {"fid_t": 25.39, "kid_t": 7.396, "cmmd_t": 0.1682, "lpips_t": 0.563, "rank": 7.0},
+      "coco": {"fid_t": 13.58, "fid": 20.0, "kid_t": 4.436, "cmmd_t": 0.1536, "lpips_t": 0.566, "rank": 5.4}
+    },
+    "LADD": {
+      "nfe": 4,
+      "speed_ms": 471,
+      "heldout": {"fid_t": 21.37, "kid_t": 3.928, "cmmd_t": 0.1266, "lpips_t": 0.667, "rank": 6.5},
+      "coco": {"fid_t": 9.0, "fid": 23.41, "kid_t": 1.909, "cmmd_t": 0.0574, "lpips_t": 0.656, "rank": 6.0}
+    },
+    "AYF (FastGen)": {
+      "nfe": 4,
+      "speed_ms": 473,
+      "heldout": {"fid_t": 14.87, "kid_t": 1.95, "cmmd_t": 0.0538, "lpips_t": 0.475, "rank": 4.0},
+      "coco": {"fid_t": 15.36, "fid": 19.03, "kid_t": 5.435, "cmmd_t": 0.1388, "lpips_t": 0.498, "rank": 5.0}
+    },
+    "MFD": {
+      "nfe": 4,
+      "speed_ms": 464,
+      "heldout": {"fid_t": 23.19, "kid_t": 6.205, "cmmd_t": 0.2206, "lpips_t": 0.528, "rank": 6.5},
+      "coco": {"fid_t": 23.46, "fid": 24.88, "kid_t": 10.571, "cmmd_t": 0.4615, "lpips_t": 0.577, "rank": 7.4}
+    },
+    "SenseFlow": {
+      "nfe": 4,
+      "speed_ms": 474,
+      "heldout": {"fid_t": 14.88, "kid_t": 2.376, "cmmd_t": 0.0413, "lpips_t": 0.643, "rank": 5.0},
+      "coco": {"fid_t": 6.11, "fid": 20.61, "kid_t": 1.151, "cmmd_t": 0.0509, "lpips_t": 0.643, "rank": 4.8}
+    },
+    "DMD2": {
+      "nfe": 4,
+      "speed_ms": 473,
+      "heldout": {"fid_t": 12.96, "kid_t": 1.164, "cmmd_t": 0.0323, "lpips_t": 0.647, "rank": 4.0},
+      "coco": {"fid_t": 4.16, "fid": 21.19, "kid_t": 0.444, "cmmd_t": 0.0193, "lpips_t": 0.641, "rank": 3.8}
+    },
+    "π-Flow": {
+      "nfe": 4,
+      "speed_ms": 547,
+      "heldout": {"fid_t": 10.91, "kid_t": 0.966, "cmmd_t": 0.0228, "lpips_t": 0.38, "rank": 1.5},
+      "coco": {"fid_t": 3.18, "fid": 19.58, "kid_t": 0.464, "cmmd_t": 0.0165, "lpips_t": 0.415, "rank": 1.8}
+    },
+    "BasisFlow": {
+      "nfe": 4,
+      "speed_ms": 460,
+      "heldout": {"fid_t": 11.27, "kid_t": 0.74, "cmmd_t": 0.0135, "lpips_t": 0.402, "rank": 1.5},
+      "coco": {"fid_t": 4.05, "fid": 18.6, "kid_t": 0.451, "cmmd_t": 0.0181, "lpips_t": 0.437, "rank": 1.8}
+    }
+  },
+  "table5": {
+    "heldout": {
+      "Teacher": {"aesthetic": 6.42, "pick_score": 19.91, "hps_v2": 24.44, "image_reward": 0.62, "unified_reward": 2.93, "clip_score": 0.24, "vqascore": 0.72, "terravis": 0.397},
+      "SDXL-Lightning": {
+        "aesthetic": [6.35, 0.07],
+        "pick_score": [19.17, 0.74],
+        "hps_v2": [23.63, 0.81],
+        "image_reward": [0.33, 0.29],
+        "unified_reward": [2.71, 0.22],
+        "clip_score": [0.23, 0.01],
+        "vqascore": [0.69, 0.03],
+        "terravis": [0.413, 0.016],
+        "ranks": {"Aesthetic quality": [8.0, 7.0], "Human preference": [7.25, 7.25], "Image-text alignment": [7.5, 7.0], "World consistency": [2.0, 2.0]}
+      },
+      "LADD": {
+        "aesthetic": [6.47, 0.05],
+        "pick_score": [19.34, 0.57],
+        "hps_v2": [24.25, 0.19],
+        "image_reward": [0.62, 0.0],
+        "unified_reward": [2.85, 0.08],
+        "clip_score": [0.23, 0.01],
+        "vqascore": [0.69, 0.03],
+        "terravis": [0.209, 0.188],
+        "ranks": {"Aesthetic quality": [4.0, 4.0], "Human preference": [4.25, 3.75], "Image-text alignment": [6.5, 7.0], "World consistency": [8.0, 8.0]}
+      },
+      "AYF (FastGen)": {
+        "aesthetic": [6.42, 0.0],
+        "pick_score": [19.47, 0.44],
+        "hps_v2": [23.83, 0.61],
+        "image_reward": [0.46, 0.16],
+        "unified_reward": [2.79, 0.14],
+        "clip_score": [0.23, 0.01],
+        "vqascore": [0.7, 0.02],
+        "terravis": [0.396, 0.001],
+        "ranks": {"Aesthetic quality": [5.0, 1.0], "Human preference": [5.75, 5.75], "Image-text alignment": [5.5, 6.25], "World consistency": [3.0, 1.0]}
+      },
+      "MFD": {
+        "aesthetic": [6.4, 0.02],
+        "pick_score": [19.26, 0.65],
+        "hps_v2": [23.2, 1.24],
+        "image_reward": [0.18, 0.44],
+        "unified_reward": [2.67, 0.26],
+        "clip_score": [0.23, 0.01],
+        "vqascore": [0.71, 0.01],
+        "terravis": [0.282, 0.115],
+        "ranks": {"Aesthetic quality": [7.0, 2.5], "Human preference": [7.75, 7.75], "Image-text alignment": [6.5, 5.0], "World consistency": [7.0, 7.0]}
+      },
+      "SenseFlow": {
+        "aesthetic": [6.53, 0.11],
+        "pick_score": [20.06, 0.15],
+        "hps_v2": [24.13, 0.31],
+        "image_reward": [0.63, 0.01],
+        "unified_reward": [2.94, 0.01],
+        "clip_score": [0.24, 0.0],
+        "vqascore": [0.71, 0.01],
+        "terravis": [0.468, 0.071],
+        "ranks": {"Aesthetic quality": [1.0, 8.0], "Human preference": [2.0, 3.25], "Image-text alignment": [3.5, 3.0], "World consistency": [1.0, 6.0]}
+      },
+      "DMD2": {
+        "aesthetic": [6.48, 0.06],
+        "pick_score": [19.9, 0.01],
+        "hps_v2": [24.58, 0.14],
+        "image_reward": [0.67, 0.05],
+        "unified_reward": [2.94, 0.01],
+        "clip_score": [0.24, 0.0],
+        "vqascore": [0.71, 0.01],
+        "terravis": [0.358, 0.039],
+        "ranks": {"Aesthetic quality": [3.0, 5.5], "Human preference": [1.5, 2.38], "Image-text alignment": [3.5, 3.0], "World consistency": [5.0, 4.0]}
+      },
+      "π-Flow": {
+        "aesthetic": [6.4, 0.02],
+        "pick_score": [19.86, 0.05],
+        "hps_v2": [23.99, 0.45],
+        "image_reward": [0.55, 0.07],
+        "unified_reward": [2.92, 0.01],
+        "clip_score": [0.24, 0.0],
+        "vqascore": [0.73, 0.01],
+        "terravis": [0.377, 0.02],
+        "ranks": {"Aesthetic quality": [6.0, 2.5], "Human preference": [4.5, 3.88], "Image-text alignment": [1.0, 3.0], "World consistency": [4.0, 3.0]}
+      },
+      "BasisFlow": {
+        "aesthetic": [6.48, 0.06],
+        "pick_score": [19.87, 0.04],
+        "hps_v2": [24.39, 0.05],
+        "image_reward": [0.61, 0.01],
+        "unified_reward": [2.92, 0.01],
+        "clip_score": [0.24, 0.0],
+        "vqascore": [0.72, 0.0],
+        "terravis": [0.34, 0.057],
+        "ranks": {"Aesthetic quality": [2.0, 5.5], "Human preference": [3.0, 2.0], "Image-text alignment": [2.0, 1.75], "World consistency": [6.0, 5.0]}
+      }
+    },
+    "coco": {
+      "Teacher": {"aesthetic": 5.8, "pick_score": 22.78, "hps_v2": 29.84, "image_reward": 1.02, "unified_reward": 2.93, "clip_score": 0.27, "vqascore": 0.89, "terravis": 0.075},
+      "SDXL-Lightning": {
+        "aesthetic": [5.81, 0.01],
+        "pick_score": [21.87, 0.91],
+        "hps_v2": [28.74, 1.1],
+        "image_reward": [0.68, 0.34],
+        "unified_reward": [3.67, 0.74],
+        "clip_score": [0.26, 0.01],
+        "vqascore": [0.85, 0.04],
+        "terravis": [0.063, 0.012],
+        "ranks": {"Aesthetic quality": [4.0, 3.0], "Human preference": [6.25, 5.5], "Image-text alignment": [6.0, 5.5], "World consistency": [6.0, 5.0]}
+      },
+      "LADD": {
+        "aesthetic": [5.85, 0.05],
+        "pick_score": [22.29, 0.49],
+        "hps_v2": [29.58, 0.26],
+        "image_reward": [0.87, 0.15],
+        "unified_reward": [3.82, 0.89],
+        "clip_score": [0.26, 0.01],
+        "vqascore": [0.86, 0.03],
+        "terravis": [0.023, 0.052],
+        "ranks": {"Aesthetic quality": [2.0, 7.0], "Human preference": [4.25, 4.0], "Image-text alignment": [5.0, 4.75], "World consistency": [8.0, 8.0]}
+      },
+      "AYF (FastGen)": {
+        "aesthetic": [5.79, 0.01],
+        "pick_score": [21.88, 0.9],
+        "hps_v2": [28.36, 1.48],
+        "image_reward": [0.63, 0.39],
+        "unified_reward": [3.63, 0.7],
+        "clip_score": [0.26, 0.01],
+        "vqascore": [0.85, 0.04],
+        "terravis": [0.079, 0.004],
+        "ranks": {"Aesthetic quality": [7.0, 3.0], "Human preference": [6.75, 5.5], "Image-text alignment": [7.0, 5.5], "World consistency": [3.0, 1.5]}
+      },
+      "MFD": {
+        "aesthetic": [5.99, 0.19],
+        "pick_score": [21.58, 1.2],
+        "hps_v2": [27.66, 2.18],
+        "image_reward": [0.42, 0.6],
+        "unified_reward": [3.49, 0.56],
+        "clip_score": [0.25, 0.02],
+        "vqascore": [0.82, 0.07],
+        "terravis": [0.06, 0.015],
+        "ranks": {"Aesthetic quality": [1.0, 8.0], "Human preference": [8.0, 6.25], "Image-text alignment": [8.0, 8.0], "World consistency": [7.0, 6.0]}
+      },
+      "SenseFlow": {
+        "aesthetic": [5.8, 0.0],
+        "pick_score": [22.75, 0.03],
+        "hps_v2": [29.27, 0.57],
+        "image_reward": [0.91, 0.11],
+        "unified_reward": [3.92, 0.99],
+        "clip_score": [0.26, 0.01],
+        "vqascore": [0.87, 0.02],
+        "terravis": [0.116, 0.041],
+        "ranks": {"Aesthetic quality": [6.0, 1.0], "Human preference": [3.0, 3.88], "Image-text alignment": [3.5, 4.0], "World consistency": [1.0, 7.0]}
+      },
+      "DMD2": {
+        "aesthetic": [5.82, 0.02],
+        "pick_score": [22.75, 0.03],
+        "hps_v2": [29.89, 0.05],
+        "image_reward": [0.94, 0.08],
+        "unified_reward": [3.94, 1.01],
+        "clip_score": [0.26, 0.01],
+        "vqascore": [0.87, 0.02],
+        "terravis": [0.071, 0.004],
+        "ranks": {"Aesthetic quality": [3.0, 5.0], "Human preference": [1.75, 2.88], "Image-text alignment": [3.5, 4.0], "World consistency": [4.0, 1.5]}
+      },
+      "π-Flow": {
+        "aesthetic": [5.76, 0.04],
+        "pick_score": [22.61, 0.17],
+        "hps_v2": [29.51, 0.33],
+        "image_reward": [0.96, 0.06],
+        "unified_reward": [3.95, 1.02],
+        "clip_score": [0.27, 0.0],
+        "vqascore": [0.88, 0.01],
+        "terravis": [0.08, 0.005],
+        "ranks": {"Aesthetic quality": [8.0, 6.0], "Human preference": [2.25, 4.0], "Image-text alignment": [1.0, 1.25], "World consistency": [2.0, 3.0]}
+      },
+      "BasisFlow": {
+        "aesthetic": [5.81, 0.01],
+        "pick_score": [22.54, 0.24],
+        "hps_v2": [29.56, 0.28],
+        "image_reward": [0.89, 0.13],
+        "unified_reward": [3.9, 0.97],
+        "clip_score": [0.26, 0.01],
+        "vqascore": [0.88, 0.01],
+        "terravis": [0.068, 0.007],
+        "ranks": {"Aesthetic quality": [5.0, 3.0], "Human preference": [3.75, 4.0], "Image-text alignment": [2.0, 3.0], "World consistency": [5.0, 4.0]}
+      }
+    }
+  }
+}

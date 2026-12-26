@@ -75,6 +75,16 @@ class Teacher:
         return torch.stack(velocities).contiguous(), torch.stack(states).contiguous()
 
     @torch.no_grad()
+    def sample(self, x0, cond, uncond):
+        """Endpoints of a batch, x0 [n, *latent] -> [n, *latent], for the reference images of the benchmark.
+
+        The samples share their forwards, so an endpoint is not bitwise the one ``trajectory`` reaches."""
+        x = x0
+        for j in range(self.backbone.time_grid().steps):
+            x = self.backbone.sampler_step(x, self.backbone.sampler_velocity(self.sampler_tr, x, j, cond, uncond), j)
+        return x
+
+    @torch.no_grad()
     def rollout(self, text, prompt, seed):
         """The teacher trajectory of one sample (prompt, noise seed), with the collection recipe: the
         prompt is encoded alone and the sampler runs one sample per forward.  ``text`` is the backbone's

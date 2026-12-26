@@ -78,8 +78,8 @@ Ablations of the loss terms, the supervised intervals and the number of basis fu
 | ✅ | Sampling from a distilled student |
 | ✅ | The full preparation pipeline: basis extraction, interval design, teacher targets (precomputed corpus or computed online) |
 | ✅ | A backbone interface for applying the method to other flow-matching models |
+| ✅ | The evaluation of the paper: distances to the teacher (Table 1) and image scores (Table 5) |
 | ⬜ | SD3.5 / FLUX.2 backbones — not included yet |
-| ⬜ | Metric evaluation scripts — not included yet |
 
 ## Installation
 
@@ -138,6 +138,57 @@ without it the latest checkpoint of the task's run folder is used. EMA weights a
 `inference.seed + i`; PNGs and a `samples.json` are written to `<run folder>/samples`
 (`inference.out_dir` to change it). `inference.export=<file>.safetensors` writes the EMA weights of a
 training checkpoint in the released format instead of sampling.
+
+## Evaluation
+
+[`benchmark.py`](benchmark.py) evaluates a distilled student against its 50-step teacher the way the paper
+does: both draw the same 5,000 LAION-Aesthetic held-out and 30,000 COCO 2014 prompts from the same start
+noises, and two rounds of metrics compare the images.
+
+| | Metrics | Paper |
+|---|---|---|
+| Round 1 | FID-T, KID-T, CMMD-T and LPIPS-T to the teacher's images, FID to the real COCO photographs, milliseconds per image | Table 1 |
+| Round 2 | Aesthetic Score, PickScore, HPSv2, ImageReward, UnifiedReward, CLIPScore, VQAScore, TerraVis | Table 5 (appendix) |
+
+The metrics need other package versions than training. They run in two environments of their own, which
+`benchmark.py` starts by itself:
+
+```bash
+conda create -n basisflow-metrics python=3.10 -y && conda activate basisflow-metrics
+pip install -r metrics/requirements/metrics.txt && pip install --no-deps image-reward==1.5
+export BASISFLOW_METRICS_PYTHON=$(which python)
+
+conda create -n basisflow-judges python=3.13 -y && conda activate basisflow-judges      # vLLM: UnifiedReward, TerraVis
+pip install -r metrics/requirements/judges.txt
+pip install --no-deps "terravis @ git+https://github.com/ShyFoo/TerraVis.git@25ea5797e11b05206e10e4ba5a421905abf19699"
+export BASISFLOW_JUDGES_PYTHON=$(which python)
+```
+
+Then, in the main environment:
+
+```bash
+python benchmark.py step=prepare                                  # metric models, about 110 GB, all pinned
+CKPT=weights/basisflow_sana_4step.safetensors                     # or a training checkpoint folder
+python benchmark.py task=sana_4step inference.checkpoint=$CKPT limit=8          # smoke test, about 20 minutes
+python benchmark.py task=sana_4step inference.checkpoint=$CKPT 'gpus=[0,1]'     # the full evaluation
+```
+
+- **Data.** The prompts are in [`assets/benchmark/`](assets/benchmark); the noise seed of an image is a hash of
+  its number. The photographs for FID are expected in `$BASISFLOW_ASSET_ROOT/coco` (`paths.coco_images`):
+  either `val2014/` of COCO 2014, or `train2017/` and `val2017/` of COCO 2017, which hold the same files.
+- **Output.** `$BASISFLOW_RUN_ROOT/benchmark/<name>/table1.md`, `table5.md` and `results.json` (unrounded).
+  The tables repeat the rows printed in the paper and add the evaluated student, ranked in the place of the
+  paper's BasisFlow row. Use a different `name=...` for every checkpoint; the teacher's images and scores are
+  shared by all of them.
+- **Parts.** `step=images|speed|round1|round2|tables` runs one step, `datasets=heldout` one dataset, and
+  `skip=terravis` or `'skip=[terravis,unifiedreward]'` leaves metrics out.
+- **Resuming.** Start the same command again: finished images and results are never recomputed.
+- **Cost.** Seconds per image on one RTX PRO 6000 (300 W): teacher 3.2, 4-NFE student 0.65, TerraVis 2.5 to 3
+  (it asks its judge more than 20 questions per image), UnifiedReward 0.4, VQAScore 0.13, the five other scores
+  together 0.13. Both datasets take about 100 GPU hours for the first student and about 40 for every further
+  one, because the teacher's part is kept; more than half of that is TerraVis. The images of one model fill
+  67 GB. The judge of TerraVis, Gemma 4 31B, needs a GPU with about 80 GB (tested on 96 GB); VQAScore needs
+  45 GB of main memory per GPU while it loads.
 
 ## Training
 
@@ -241,14 +292,16 @@ from it, and the trainer refuses a corpus that was built on a different basis (`
 main.py               select a task, freeze its configuration, launch / resume training
 train.py              the distillation loop (one process per GPU)
 evaluation.py         sampling from a distilled student
+benchmark.py          the paper's evaluation of a student: images, speed, both rounds of metrics, tables
 basis_extraction.py   global temporal basis: manifest -> teacher trajectories -> weighted temporal PCA
 interval_design.py    interval ends and read-out matrix of the equation loss
 teacher_corpus.py     training samples and their teacher targets (offline corpus / online manifest)
 configs/              Hydra configuration: config.yaml (method), backbone/ (model), task/ (schedule), prompts/
 models/               backbones/ (model interface + SANA), student, trajectory head, teacher, discriminator
 loss/                 multi_interval.py (L_multi), trajectory.py (endpoint), adversarial.py (L_GAN)
+metrics/              the metrics behind benchmark.py, one module each, and requirements/ of their environments
 utils/                temporal basis and analytic integration, schedule, data, checkpoints, logging
-assets/               interval design, evaluation sets, exclusion lists, figures
+assets/               interval design, evaluation sets, exclusion lists, benchmark prompts, figures
 third_party/SenseFlow the discriminator implementation (Apache-2.0)
 ```
 
@@ -274,8 +327,17 @@ third_party/SenseFlow the discriminator implementation (Apache-2.0)
 
 This code builds on [SANA](https://github.com/NVlabs/Sana) (teacher and student backbone),
 [SenseFlow](third_party/SenseFlow) (discriminator, vendored under its Apache-2.0 license),
-DINOv2 and CLIP (frozen feature networks), and the diffusers, PEFT and Hydra libraries. Model weights and
-the caption data remain under their own licenses.
+DINOv2 and CLIP (frozen feature networks), and the diffusers, PEFT and Hydra libraries. The evaluation runs
+the code or weights of [pytorch-fid](https://github.com/mseitzer/pytorch-fid),
+[CMMD](https://github.com/google-research/google-research/tree/master/cmmd),
+[LPIPS](https://github.com/richzhang/PerceptualSimilarity),
+[the LAION aesthetic predictor](https://github.com/christophschuhmann/improved-aesthetic-predictor),
+[PickScore](https://github.com/yuvalkirstain/PickScore), [HPSv2](https://github.com/tgxs002/HPSv2),
+[ImageReward](https://github.com/zai-org/ImageReward),
+[UnifiedReward](https://github.com/CodeGoat24/UnifiedReward),
+[VQAScore](https://github.com/linzhiqiu/t2v_metrics) and [TerraVis](https://github.com/ShyFoo/TerraVis); its
+COCO prompt list is the one of [GigaGAN](https://github.com/mingukkang/GigaGAN) and
+[DMD2](https://github.com/tianweiy/DMD2). Model weights and the caption data remain under their own licenses.
 
 ## License
 

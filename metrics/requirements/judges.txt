@@ -1,0 +1,9 @@
+# Environment "judges" (Python 3.13): the vLLM servers of UnifiedReward and TerraVis, and their clients.
+#
+#   pip install -r metrics/requirements/judges.txt
+#   pip install --no-deps "terravis @ git+https://github.com/ShyFoo/TerraVis.git@25ea5797e11b05206e10e4ba5a421905abf19699"
+#
+# TerraVis is installed without its dependencies: scoring through a served judge needs none beyond these.
+vllm==0.33.0
+transformers==5.20.2
+scipy==1.17.1

@@ -17,7 +17,8 @@ from omegaconf.errors import InterpolationResolutionError
 REPO = Path(__file__).resolve().parents[1]
 
 PATH_KEYS = ("model", "corpus", "basis", "dino", "clip", "interval_design", "excluded_uids",
-             "eval_sets", "run_dir", "prompts", "out_dir", "reserved_rows", "basis_dir")
+             "eval_sets", "run_dir", "prompts", "out_dir", "reserved_rows", "basis_dir", "benchmark",
+             "benchmark_assets", "coco_images")
 # Sections that define the training recipe.  Paths, run control and inference options are excluded, so
 # moving the assets or changing the checkpoint interval does not change the recipe identity.
 RECIPE_SECTIONS = ("backbone", "basis_sha256", "schedule", "batch", "runtime", "student", "optimizer",
