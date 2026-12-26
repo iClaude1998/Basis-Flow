@@ -132,6 +132,9 @@ python evaluation.py task=sana_1step inference.checkpoint=weights/basisflow_sana
     inference.prompts_file=prompts.txt inference.seed=42
 ```
 
+The released 4-NFE weights were trained with an earlier recipe and are not the model evaluated in the paper; see
+the note under [Training](#training).
+
 `inference.checkpoint` also takes a training checkpoint folder (`<run folder>/checkpoints/checkpoint-s012000-d018000`);
 without it the latest checkpoint of the task's run folder is used. EMA weights are the default
 (`inference.weights=raw` for the raw ones of a training checkpoint). Image `i` starts from the noise of seed
@@ -164,11 +167,12 @@ pip install --no-deps "terravis @ git+https://github.com/ShyFoo/TerraVis.git@25e
 export BASISFLOW_JUDGES_PYTHON=$(which python)
 ```
 
-Then, in the main environment:
+Then, in the main environment, with a checkpoint trained by this code (the released 4-NFE weights run as well,
+but they are not the model of the paper's tables, see the note under [Training](#training)):
 
 ```bash
 python benchmark.py step=prepare                                  # metric models, about 110 GB, all pinned
-CKPT=weights/basisflow_sana_4step.safetensors                     # or a training checkpoint folder
+CKPT=$BASISFLOW_RUN_ROOT/sana_4step_12kg18kd/checkpoints/checkpoint-s012000-d018000    # or exported weights
 python benchmark.py task=sana_4step inference.checkpoint=$CKPT limit=8          # smoke test, about 20 minutes
 python benchmark.py task=sana_4step inference.checkpoint=$CKPT 'gpus=[0,1]'     # the full evaluation
 ```
@@ -213,10 +217,13 @@ uses 24 paired teacher trajectories, 6 per sampling anchor; a 1-NFE update uses 
 with 4 gradient micro-batches each; the backbone is frozen in bf16, LoRA and head are trained in fp32.
 One optimizer and one EMA run through the whole schedule.
 
-> **Released weights.** The checkpoints on Hugging Face were trained with an earlier version of this
-> recipe: the 4-NFE student started with 4,000 one-step updates (equation loss E1–E5, then an optimizer
-> and EMA reset), added an intra-segment guidance loss on 8 extra samples per update, and weighted the
-> adversarial term by `(1 − t)²`. The current code implements the recipe as described in the paper. All hyper-parameters are in
+> **Released weights.** The 4-NFE checkpoint on Hugging Face was trained with an earlier version of this
+> recipe: it started with 4,000 one-step updates (equation loss E1–E5, then an optimizer and EMA reset),
+> added an intra-segment guidance loss on 8 extra samples per update, and weighted the adversarial term by
+> `(1 − t)²`. It is not the model evaluated in the paper, so its results need not match the paper's tables.
+> The current code implements the recipe as described in the paper. The 1-NFE recipe has not changed.
+
+All hyper-parameters are in
 [`configs/config.yaml`](configs/config.yaml) and [`configs/task/`](configs/task); any value can be
 overridden on the command line (Hydra).
 
