@@ -18,7 +18,8 @@ from metrics.common import model
 def start(repo, args, options, environment):
     """Serve a pinned model on a free local port and wait until it answers.  -> the API's base URL.
 
-    The server is stopped when this process ends, also by Ctrl-C or ``kill``."""
+    Gives up after ``args.start_timeout`` seconds.  The server is stopped when this process ends, also by Ctrl-C or
+    ``kill``."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -41,14 +42,25 @@ def start(repo, args, options, environment):
                                   preexec_fn=lambda: libc.prctl(1, signal.SIGTERM))
     atexit.register(stop, server)
     print(f"[vllm] loading {repo} (log: {log})", flush=True)
+    deadline = time.monotonic() + args.start_timeout
     while True:
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=10):
                 return f"http://127.0.0.1:{port}/v1"
         except OSError:                                   # not listening yet
             if server.poll() is not None:
-                raise SystemExit(f"the vLLM server of {repo} stopped; see {log}") from None
+                raise SystemExit(f"the vLLM server of {repo} stopped with exit code {server.returncode}. "
+                                 + ending(log)) from None
+            if time.monotonic() > deadline:
+                raise SystemExit(f"the vLLM server of {repo} did not answer within {args.start_timeout:.0f} seconds. "
+                                 "If it is still loading, start again with a larger judge_start_timeout=<seconds>. "
+                                 + ending(log)) from None
             time.sleep(3)
+
+
+def ending(log, lines=15):
+    last = log.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:]
+    return f"The end of {log}:\n" + "\n".join(f"  | {line[:300]}" for line in last)
 
 
 def stop(server):

@@ -19,3 +19,5 @@ sentencepiece==0.2.1
 einops==0.8.2
 ftfy==6.3.1
 Pillow==11.3.0
+# FID-T (benchmark.py preset=fid_t); the other metrics have environments of their own, see metrics/requirements
+pytorch-fid==0.3.0

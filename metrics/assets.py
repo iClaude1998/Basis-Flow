@@ -1,37 +1,67 @@
-"""Everything the metrics load: pinned models, checked files, and the source code of VQAScore."""
+"""Everything the metrics load, checked: their environments, pinned files and models, and the source of VQAScore."""
 from __future__ import annotations
 
+import importlib
+import json
 import os
+import shutil
 import subprocess
 import urllib.request
 from pathlib import Path
 
-from metrics.common import MODELS, model
+from metrics.common import FILES, MODELS, model
 from utils.io import sha_file
 
-FILES = {                    # file in the asset folder: (metric, SHA-256, URL)
-    "hub/checkpoints/pt_inception-2015-12-05-6726825d.pth": (
-        "inception", "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
-        "https://github.com/mseitzer/pytorch-fid/releases/download/fid_weights/pt_inception-2015-12-05-6726825d.pth"),
-    "hub/checkpoints/alexnet-owt-7be5be79.pth": (
-        "lpips", "7be5be791159472b1fbf3c69796f7cb30dca7ad8466c2df70058c37116cdee02",
-        "https://download.pytorch.org/models/alexnet-owt-7be5be79.pth"),
-    "sac+logos+ava1-l14-linearMSE.pth": (
-        "scores", "21dd590f3ccdc646f0d53120778b296013b096a035a2718c9cb0d511bff0f1e0",
-        "https://raw.githubusercontent.com/christophschuhmann/improved-aesthetic-predictor/"
-        "6934dd81792f086e613a121dbce43082cb8be85e/sac%2Blogos%2Bava1-l14-linearMSE.pth"),
-}
-T2V_METRICS = ("https://github.com/linzhiqiu/t2v_metrics", "8deb4e0bbab983654e1f3c3c3de394c5e3f14d25")
+REQUIREMENTS = {"main": "requirements.txt", "metrics": "metrics/requirements/metrics.txt",
+                "judges": "metrics/requirements/judges.txt"}
+CHECK = """import importlib.metadata, json, sys
+for name, version in json.loads(sys.argv[1]).items():
+    try:
+        found = importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        found = "not installed"
+    if found != version:
+        print(f"{name}=={version} ({found})")"""
+
+
+def check_environment(name, python, metrics):
+    """Stop unless an environment holds the package versions that are part of its metrics' results."""
+    packages = {}
+    for metric in metrics:
+        packages.update(importlib.import_module(f"metrics.{metric}").PACKAGES)
+    try:
+        found = subprocess.run([python, "-c", CHECK, json.dumps(packages)], capture_output=True, text=True)
+        wrong = ", ".join(found.stdout.split("\n")[:-1]) if found.returncode == 0 else found.stderr.strip()[-300:]
+    except OSError as error:
+        wrong = str(error)
+    if wrong:
+        raise SystemExit(f"the environment of {', '.join(metrics)} ({python}) is not the one of {REQUIREMENTS[name]}. "
+                         f"Needed: {wrong}")
 
 
 def fetch(url, path, sha256):
-    if not path.is_file():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(path.name + ".part")
-        urllib.request.urlretrieve(url, tmp)
-        os.replace(tmp, path)
-    if sha_file(path) != sha256:
-        raise SystemExit(f"{path} is damaged or not the expected file; delete it and run step=prepare again")
+    """Make sure that ``path`` is the expected file; download it if it is missing."""
+    path = Path(path)
+    if path.is_file():
+        if sha_file(path) != sha256:
+            raise SystemExit(f"{path} is damaged or another file (its SHA-256 is not {sha256}). Delete it and start "
+                             "again: it is downloaded anew")
+        return path
+    print(f"[assets] downloading {url}", flush=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(f"{path.name}.part{os.getpid()}")
+    try:
+        with urllib.request.urlopen(url, timeout=60) as source, open(part, "wb") as target:
+            shutil.copyfileobj(source, target, 1 << 20)
+        if sha_file(part) != sha256:
+            raise SystemExit(f"{url} did not give the expected file (SHA-256 {sha256}); try again")
+        os.replace(part, path)
+    except OSError as error:                              # no connection, no such file, disk full
+        raise SystemExit(f"{url} could not be downloaded ({error}). On a machine without internet access, put the file "
+                         f"at {path}") from None
+    finally:
+        part.unlink(missing_ok=True)
+    return path
 
 
 def checkout(url, commit, folder):
@@ -45,22 +75,23 @@ def checkout(url, commit, folder):
         subprocess.run([*git, "checkout", "--quiet", "FETCH_HEAD"], check=True)
 
 
-def provide(folder, metrics, download):
-    """Fetch what the given metrics load, or only make sure that it is there."""
-    folder = Path(folder)
+def provide(folder, metrics, prepare):
+    """Make sure that everything the given metrics load is there.
+
+    Missing files of FILES (92 to 245 MB) are downloaded at once.  The Hugging Face models and the source of VQAScore
+    are downloaded by step=prepare only (``prepare``)."""
+    folder, metrics = Path(folder), set(metrics)
     for name, (metric, sha256, url) in FILES.items():
-        if metric in metrics and download:
-            print(f"[prepare] {folder / name}", flush=True)
+        if metric in metrics:
             fetch(url, folder / name, sha256)
-        elif metric in metrics and not (folder / name).is_file():
-            raise SystemExit(f"{folder / name} is missing; run `python benchmark.py step=prepare`")
-    if "vqascore" in metrics and download:
-        print(f"[prepare] {folder / 't2v_metrics'}", flush=True)
-        checkout(*T2V_METRICS, folder / "t2v_metrics")
-    elif "vqascore" in metrics and not (folder / "t2v_metrics" / "t2v_metrics").is_dir():
-        raise SystemExit(f"{folder / 't2v_metrics'} is missing; run `python benchmark.py step=prepare`")
+    if "vqascore" in metrics:
+        from metrics.vqascore import SOURCE
+        if prepare:
+            checkout(*SOURCE, folder / "t2v_metrics")
+        elif not (folder / "t2v_metrics" / "t2v_metrics").is_dir():
+            raise SystemExit(f"{folder / 't2v_metrics'} is missing; run step=prepare with the same preset")
     for repo, (_, _, used_by) in MODELS.items():
         if metrics & set(used_by.split()):
-            path = model(repo, download)
-            if download:
-                print(f"[prepare] {repo}: {path}", flush=True)
+            if prepare:
+                print(f"[assets] {repo}", flush=True)
+            model(repo, prepare)

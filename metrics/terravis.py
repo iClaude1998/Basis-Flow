@@ -16,6 +16,10 @@ from metrics.common import run
 
 JUDGE = "google/gemma-4-31B-it"
 PARALLEL = 8                 # images judged at the same time
+SAMPLING = {"max_new_tokens": 256, "do_sample": False}
+SETTINGS = {"source": "https://github.com/ShyFoo/TerraVis 25ea5797e11b05206e10e4ba5a421905abf19699",
+            "sampling": SAMPLING, "seed": 42}
+PACKAGES = {"vllm": "0.33.0", "transformers": "5.20.2", "terravis": "1.0.0"}
 
 
 def load_model(args):
@@ -29,8 +33,8 @@ def load_model(args):
         ["--max-num-seqs", "32", "--generation-config", "vllm", "--attention-backend", "TRITON_ATTN",
          "--limit-mm-per-prompt", '{"image":1,"video":0,"audio":0}'],
         {"OMP_NUM_THREADS": "1"})
-    judge = RemoteVLLMJudge(JUDGE, url, {"max_new_tokens": 256, "do_sample": False})
-    judge._chat_kwargs["seed"] = 42
+    judge = RemoteVLLMJudge(JUDGE, url, dict(SAMPLING))
+    judge._chat_kwargs["seed"] = SETTINGS["seed"]
     terravis = TerraVisScoreModel(TERRAVIS_PROMPT, judge)
 
     def evaluate(path):

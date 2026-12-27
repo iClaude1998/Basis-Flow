@@ -26,6 +26,9 @@ QUESTION = """You are given a text caption and a generated image based on that c
 Extract key elements from the provided text caption, evaluate their presence in the generated image using the format: 'element (type): value' (where value=0 means not generated, and value=1 means generated), and assign a score from 1 to 5 after 'Final Score:'.
 Your task is provided as follows:
 Text Caption: [{prompt}]"""
+SAMPLING = {"temperature": 0, "max_tokens": 512, "seed": 42}
+SETTINGS = {"question": QUESTION, "sampling": SAMPLING, "input": "sides rounded to multiples of 28, lossless"}
+PACKAGES = {"vllm": "0.33.0", "transformers": "5.20.2"}
 
 
 def final_score(answer):
@@ -56,7 +59,7 @@ def load_model(args):
         content = [{"type": "image_url", "image_url": {"url": png_url(images.image(r))}},
                    {"type": "text", "text": QUESTION.format(prompt=r["prompt"])}]
         answer = client.chat.completions.create(
-            model=REPO, messages=[{"role": "user", "content": content}], temperature=0, max_tokens=512, seed=42,
+            model=REPO, messages=[{"role": "user", "content": content}], **SAMPLING,
             extra_body={"repetition_penalty": generation["repetition_penalty"],
                         "stop_token_ids": generation["eos_token_id"]}).choices[0].message.content or ""
         return {"unified_reward": final_score(answer), "answer": answer}

@@ -1,0 +1,101 @@
+{
+  "dataset": {
+    "name": "LAION-Aesthetics captions (aesthetic score 6.5 and higher)",
+    "split": "held-out 5K: captions that are not in the training corpus",
+    "samples": 5000
+  },
+  "manifest": {
+    "file": "prompts_and_seeds.jsonl",
+    "sha256": "eef905c5b4cc30188824ed54001963b9112045f42830e93642b8397509a611ae",
+    "historical_sha256": "02000869a69dc07296ea7c6a0254b73a05bc240c01a5bca702378aa1510846b6",
+    "historical_note": "the manifest the teacher's images were generated from: the same records in another JSON layout",
+    "seed": "first 8 bytes of SHA-256(\"MFD_PAPER_PROTOCOL_EVAL_V1|heldout_noise|<rank>|<prompt after Unicode NFKC, whitespace collapsed, case-folded>\") as a little-endian integer, modulo 2^63 - 1",
+    "noise": "torch.randn([1, 32, 32, 32]), float32, from a CPU generator with this seed; then cast to bfloat16"
+  },
+  "teacher": {
+    "model": "Efficient-Large-Model/Sana_1600M_1024px_BF16_diffusers",
+    "revision": "e2b3c0cbffebcd09d83805e88b9f5f106afc74ac",
+    "sampling_method": "Euler on the uniform time grid from t = 1 (noise) to t = 0 (data), without the scheduler's flow shift, in bfloat16",
+    "sampling_steps": 50,
+    "cfg_scale": 4.5,
+    "image_resolution": [
+      1024,
+      1024
+    ],
+    "images_per_batch": 1,
+    "identity": {
+      "model": "teacher",
+      "base_model": {
+        "text_encoder": "849f2df33aed1570f87638c11b118761b40696c2904d6bad555f16974c777a61",
+        "tokenizer": "2db644a3647647dc8eb7ac237b081e86541f254425d433999e6204c0851d0230",
+        "transformer": "8c002ddc8f95bc294fcb5543a39378283463eb1ccd967c9f34b246465a04be02",
+        "vae": "f02c0214d79a6ac952d0400534e7771a8ffad5f6cc4f2f856e28180dab7821b9"
+      },
+      "sampler": {
+        "guidance_scale": 4.5,
+        "t_start": 1.0,
+        "t_end": 0.0,
+        "step_size": 0.02,
+        "round_decimals": 3
+      },
+      "resolution": 1024,
+      "text": {
+        "max_sequence_length": 300,
+        "uncond_prompt": ""
+      },
+      "batch": 1,
+      "decode_batch": 1
+    }
+  },
+  "inception": {
+    "implementation": "InceptionV3 pool3 of pytorch-fid",
+    "version": "0.3.0",
+    "weights_sha256": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2",
+    "feature_dimension": 2048,
+    "preprocessing": "RGB / 255, bilinear to 299 x 299 (align_corners=False, no antialiasing), scaled to [-1, 1]",
+    "images_per_batch": 16,
+    "identity": {
+      "settings": {
+        "network": "InceptionV3 for FID, pool3",
+        "dimension": 2048,
+        "batch": 16,
+        "input": "RGB / 255, bilinear to 299 x 299 (align_corners=False, no antialiasing), scaled to [-1, 1]"
+      },
+      "packages": {
+        "pytorch-fid": "0.3.0"
+      },
+      "models": {},
+      "files": {
+        "hub/checkpoints/pt_inception-2015-12-05-6726825d.pth": "6726825d0af5f729cebd5821db510b11b1cfad8faad88a03f1befd49fb9129b2"
+      }
+    }
+  },
+  "statistics": {
+    "url": "https://github.com/iClaude1998/Basis-Flow/releases/download/evaluation-references-v1/laion_5k_teacher_inception_stats.npz",
+    "sha256": "06da21649c22748c4931d31ca36947b220e5a003b76a82977be18ffd1b82e27b",
+    "bytes": 33571316,
+    "arrays": {
+      "mu": "float64 [2048]",
+      "sigma": "float64 [2048, 2048]"
+    },
+    "covariance_normalization": "divided by N - 1 (unbiased)",
+    "features_sha256": "77e325194c4faf8d5c40952cb90235e5a2d2bb9ff2812555fed2c3c678017a6a"
+  },
+  "provenance": {
+    "images_made": "2026-10-31",
+    "gpu": "NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition",
+    "software": {
+      "diffusers": "0.37.1",
+      "torch": "2.10.0+cu128",
+      "transformers": "5.5.4",
+      "torchvision": "0.25.0+cu128",
+      "pytorch-fid": "0.3.0"
+    },
+    "verified": [
+      "The generation record of every image has the UID and the seed of this manifest, in this order, with 50 sampling steps and one image per batch.",
+      "The code of this repository makes the first 32 of these teacher images again pixel for pixel, and their features bit for bit, on the same GPU model.",
+      "The base model files are byte-identical to the revision above."
+    ],
+    "not_verified": "The teacher images behind the BasisFlow row of the paper were made with the same prompts, seeds, base model, sampler and feature extractor, but on another machine. Their features are not available here, so it could not be checked that both references are numerically the same. Sampling in bfloat16 is not bitwise reproducible across GPU models, and the effect of exchanging the two references on FID-T has not been measured."
+  }
+}

@@ -1,5 +1,7 @@
 """Inception features for FID and KID: 2048-d pool3 activations of the FID InceptionV3 (pytorch-fid).
 
+Runs in the main environment.
+
     python -m metrics.inception --assets <dir> <image set> ...
 
 Every image is resized to 299 x 299 on its own with the network's own (bilinear, not antialiased) resize,
@@ -12,6 +14,9 @@ import numpy as np
 from metrics.common import batches, run, torch_device
 
 BATCH = 16                   # as for the paper; the last bits of a feature depend on it
+SETTINGS = {"network": "InceptionV3 for FID, pool3", "dimension": 2048, "batch": BATCH,
+            "input": "RGB / 255, bilinear to 299 x 299 (align_corners=False, no antialiasing), scaled to [-1, 1]"}
+PACKAGES = {"pytorch-fid": "0.3.0"}
 
 
 def load_model(args):

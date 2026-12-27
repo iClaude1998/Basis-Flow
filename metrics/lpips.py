@@ -9,6 +9,8 @@ import numpy as np
 from metrics.common import ImageSet, batches, check_paired, run, torch_device
 
 BATCH = 8
+SETTINGS = {"network": "LPIPS v0.1, AlexNet", "input": "RGB scaled to [-1, 1], full resolution", "batch": BATCH}
+PACKAGES = {"lpips": "0.1.4"}
 
 
 def load_model(args):
@@ -32,4 +34,5 @@ def load_model(args):
 
 
 if __name__ == "__main__":
-    run("lpips", __doc__, load_model, ("--teacher", {"required": True, "help": "the teacher's image set"}))
+    run("lpips", __doc__, load_model, ("--teacher", {"required": True, "help": "the teacher's image set"}),
+        reference=lambda args: ImageSet(args.teacher).key)

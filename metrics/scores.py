@@ -18,6 +18,10 @@ from metrics.common import batches, import_module_only, model, run, torch_device
 
 BATCH = 16
 AESTHETIC_HEAD = "sac+logos+ava1-l14-linearMSE.pth"
+SETTINGS = {"scores": "LAION aesthetic predictor V2, CLIPScore, PickScore V1, HPS V2.0, ImageReward V1.0",
+            "batch": BATCH}
+PACKAGES = {"transformers": "4.40.2", "open_clip_torch": "2.32.0", "image-reward": "1.5", "timm": "1.0.20",
+            "fairscale": "0.4.13"}
 
 
 def unit(x):

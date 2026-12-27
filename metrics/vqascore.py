@@ -11,6 +11,9 @@ from pathlib import Path
 from metrics.common import import_module_only, model, run, torch_device
 
 BATCH = 4
+SOURCE = ("https://github.com/linzhiqiu/t2v_metrics", "8deb4e0bbab983654e1f3c3c3de394c5e3f14d25")
+SETTINGS = {"network": "CLIP-FlanT5-XXL, probability of the answer Yes", "source": SOURCE[1], "batch": BATCH}
+PACKAGES = {"transformers": "4.40.2", "sentencepiece": "0.2.1", "opencv-python-headless": "4.10.0.84"}
 
 
 def load_model(args):

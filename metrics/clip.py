@@ -13,6 +13,9 @@ import numpy as np
 from metrics.common import batches, model, run, torch_device
 
 BATCH = 8
+SETTINGS = {"network": "CLIP ViT-L/14 at 336 px, normalised image embedding", "dimension": 768, "batch": BATCH,
+            "input": "centre square, PIL bicubic to 336 x 336"}
+PACKAGES = {"transformers": "4.40.2"}
 MEAN, STD = (0.48145466, 0.4578275, 0.40821073), (0.26862954, 0.26130258, 0.27577711)
 
 

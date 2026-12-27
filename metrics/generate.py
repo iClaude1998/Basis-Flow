@@ -4,7 +4,8 @@
     python -m metrics.generate --config <frozen config> --speed <result file> <image set>
 
 Batch k of an image set always holds images k*B ... (k+1)*B - 1: bf16 rounding depends on what shares a batch, so
-a fixed composition makes the images independent of interruptions and of the number of GPUs.
+a fixed composition makes the images independent of interruptions and of the number of GPUs.  It also depends on the
+GPU model: ``made_on.jsonl`` lists the GPUs and library versions that contributed to a set.
 """
 from __future__ import annotations
 
@@ -18,10 +19,10 @@ import torch
 from omegaconf import OmegaConf
 
 from metrics.common import ImageSet
-from utils.io import atomic_write_json
+from utils.io import append_jsonl, atomic_write_json
 from utils.rng import configure_precision
 
-SPEED_IMAGES, SPEED_WARMUP = 40, 8
+SPEED = {"images": 40, "warmup": 8}      # the first ones are drawn but not counted
 
 
 def load(cfg, kind, device):
@@ -42,6 +43,13 @@ def load(cfg, kind, device):
     return sample, backbone.load_decoder(device)
 
 
+def made_on(device):
+    import diffusers
+    import transformers
+    return {"gpu": torch.cuda.get_device_name(device), "torch": torch.__version__, "diffusers": diffusers.__version__,
+            "transformers": transformers.__version__}
+
+
 def save_png(image, path):
     from PIL import Image
     array = ((image / 2 + 0.5).clamp(0, 1) * 255).round().byte().permute(1, 2, 0).cpu().numpy()
@@ -60,6 +68,8 @@ def generate(cfg, kind, folders, num_workers, worker, device):
         todo = [c for c in chunks[worker::num_workers] if not all(images.path(r).is_file() for r in c)]
         if todo and sample is None:
             sample, decoder = load(cfg, kind, device)
+        if todo:
+            append_jsonl(images.folder / "made_on.jsonl", made_on(device))
         start = time.time()
         for n, chunk in enumerate(todo, 1):
             latents = sample([r["prompt"] for r in chunk], [r["seed"] for r in chunk])
@@ -76,13 +86,13 @@ def measure_speed(cfg, records, device):
     """Median time from a prompt to its decoded image on the GPU, one image at a time."""
     sample, decoder = load(cfg, "student", device)
     seconds = []
-    for r in records[:SPEED_IMAGES]:
+    for r in records[:SPEED["images"]]:
         torch.cuda.synchronize(device)
         start = time.perf_counter()
         decoder.decode_raw(sample([r["prompt"]], [r["seed"]]))
         torch.cuda.synchronize(device)
         seconds.append(time.perf_counter() - start)
-    measured = seconds[min(SPEED_WARMUP, len(seconds) // 2):]
+    measured = seconds[min(SPEED["warmup"], len(seconds) // 2):]
     return {"ms_per_image": 1000 * statistics.median(measured), "gpu": torch.cuda.get_device_name(device),
             "images": len(measured)}
 
