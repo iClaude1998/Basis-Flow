@@ -40,7 +40,8 @@ analytically to the next anchor.
 repository). Metrics ending in `-T` use the teacher's outputs as the reference; LPIPS-T pairs outputs by
 prompt and initial noise; FID on COCO uses real images; KID-T is scaled by 10³. Rank is the mean of a
 method's metric ranks within the dataset. Speed is milliseconds per image on one RTX 5090. Baseline scores
-are re-evaluated where available; bold marks the best value in each column.
+are re-evaluated where available; bold marks the best value in each column. The BasisFlow rows belong to a checkpoint that
+is not among the released weights, see [Available Checkpoints](#available-checkpoints).
 
 **LAION-Aesthetic held-out (5K prompts)**
 
@@ -78,7 +79,7 @@ Ablations of the loss terms, the supervised intervals and the number of basis fu
 | ✅ | Sampling from a distilled student |
 | ✅ | The full preparation pipeline: basis extraction, interval design, teacher targets (precomputed corpus or computed online) |
 | ✅ | A backbone interface for applying the method to other flow-matching models |
-| ✅ | The evaluation of the paper: distances to the teacher (Table 1) and image scores (Table 5) |
+| ✅ | The evaluation of the paper: FID-T against published teacher statistics, all of Table 1 (distances to the teacher) and Table 5 (image scores) |
 | ⬜ | SD3.5 / FLUX.2 backbones — not included yet |
 
 ## Installation
@@ -102,7 +103,7 @@ export BASISFLOW_RUN_ROOT=/path/to/runs         # one folder per training run
 
 | Under `$BASISFLOW_ASSET_ROOT` | What | Source |
 |---|---|---|
-| `Sana_1600M_1024px_BF16_diffusers/` | pretrained SANA-1.6B, teacher and student trunk | Hugging Face `Efficient-Large-Model/Sana_1600M_1024px_BF16_diffusers` |
+| `Sana_1600M_1024px_BF16_diffusers/` | pretrained SANA-1.6B, teacher and student trunk | Hugging Face `Efficient-Large-Model/Sana_1600M_1024px_BF16_diffusers`, revision `e2b3c0cb`; the [Quick Start](#quick-start-reproducing-fid-t) has the command |
 | `dinov2_vitl14/model.safetensors` | discriminator feature network | Hugging Face `timm/vit_large_patch14_dinov2.lvd142m` |
 | `clip-vit-large-patch14/` | text embedding of the discriminator | Hugging Face `openai/clip-vit-large-patch14` |
 | `pca_basis.npz` | the frozen temporal basis | Hugging Face [`a1233646/BasisFlow`](https://huggingface.co/a1233646/BasisFlow), or `basis_extraction.py` |
@@ -133,7 +134,7 @@ python evaluation.py task=sana_1step inference.checkpoint=weights/basisflow_sana
 ```
 
 The released 4-NFE weights were trained with an earlier recipe and are not the model evaluated in the paper; see
-the note under [Training](#training).
+[Available Checkpoints](#available-checkpoints).
 
 `inference.checkpoint` also takes a training checkpoint folder (`<run folder>/checkpoints/checkpoint-s012000-d018000`);
 without it the latest checkpoint of the task's run folder is used. EMA weights are the default
@@ -144,57 +145,290 @@ training checkpoint in the released format instead of sampling.
 
 ## Evaluation
 
-[`benchmark.py`](benchmark.py) evaluates a distilled student against its 50-step teacher the way the paper
-does: both draw the same 5,000 LAION-Aesthetic held-out and 30,000 COCO 2014 prompts from the same start
-noises, and two rounds of metrics compare the images.
+[`benchmark.py`](benchmark.py) evaluates a distilled student the way the paper does. The student and its teacher,
+50-step SANA-1.6B, draw the same images: the same prompts, each from the same initial noise. The metrics then compare
+the two sets. A preset selects what is measured, and with it what you have to install and download:
 
-| | Metrics | Paper |
-|---|---|---|
-| Round 1 | FID-T, KID-T, CMMD-T and LPIPS-T to the teacher's images, FID to the real COCO photographs, milliseconds per image | Table 1 |
-| Round 2 | Aesthetic Score, PickScore, HPSv2, ImageReward, UnifiedReward, CLIPScore, VQAScore, TerraVis | Table 5 (appendix) |
+| `preset=` | Measures | Environments | Downloads |
+|---|---|---|---|
+| `smoke` | FID-T of 8 images per dataset. A functional test, not a result | main | 0.1 GB |
+| `fid_t` | FID-T | main | 0.2 GB |
+| `table1` | FID-T, KID-T, CMMD-T, LPIPS-T, FID on COCO, time per image | main, `metrics` | 2 GB, and the COCO photographs |
+| `table5` | eight image scores of student and teacher | `metrics`, `judges` | 113 GB |
+| `all` | both tables (default) | all three | all of the above |
 
-The metrics need other package versions than training. They run in two environments of their own, which
-`benchmark.py` starts by itself:
+Every preset also needs the base model (12.9 GB) and a student checkpoint. To check FID-T, one environment and one GPU
+are enough; start with the [Quick Start](#quick-start-reproducing-fid-t).
+
+### Available Checkpoints
+
+| Checkpoint | Where | LAION FID-T | COCO FID-T | COCO FID |
+|---|---|---:|---:|---:|
+| Paper 4-NFE EMA (Tables 1 and 5) | not released | 11.27 | 4.05 | 18.60 |
+| Released 4-NFE EMA, `basisflow_sana_4step.safetensors` | [Hugging Face](https://huggingface.co/a1233646/BasisFlow) | not measured | not measured | not measured |
+| Released 1-NFE EMA, `basisflow_sana_1step.safetensors` | [Hugging Face](https://huggingface.co/a1233646/BasisFlow) | 13.90 | 11.29 | 19.52 |
+
+**The released 4-NFE weights are not the checkpoint of the paper.** They were trained with an earlier configuration (see
+[Training](#training)), so do not expect them to give the numbers in the first row. We have no measurement for them that
+follows the protocol below. To aim for the paper's numbers, train `task=sana_4step`, which is the recipe of the paper's
+checkpoint, and evaluate the result.
+
+The 1-NFE row is our own evaluation of exactly the released file, with the prompts, noise and teacher statistics
+described below. The paper reports no 1-NFE results.
+
+SHA-256 of the released files, which every result file repeats: `442d746254f4f4fc35be3229cc49798bc1eb9ca3eb49a9928bd1adf6e801b8a8`
+(4-NFE) and `fb5ee3d4dea7ec1842cf418b0cb3b2259a851d4f8b6bf75538adadda6af6232b` (1-NFE).
+
+### Quick Start: Reproducing FID-T
+
+Everything runs in the main environment.
+
+```bash
+# 1. Environment (the one of "Installation")
+conda create -n basisflow python=3.10 -y && conda activate basisflow
+pip install --extra-index-url https://download.pytorch.org/whl/cu128 -r requirements.txt
+
+# 2. Where models and results are kept
+export BASISFLOW_ASSET_ROOT=/path/to/assets
+export BASISFLOW_RUN_ROOT=/path/to/runs
+
+# 3. SANA-1.6B at the revision of our experiments, the released students and the temporal basis
+hf download Efficient-Large-Model/Sana_1600M_1024px_BF16_diffusers \
+    --revision e2b3c0cbffebcd09d83805e88b9f5f106afc74ac --exclude "*.bf16*" --exclude "*.int4*" \
+    --local-dir $BASISFLOW_ASSET_ROOT/Sana_1600M_1024px_BF16_diffusers
+hf download a1233646/BasisFlow pca_basis.npz --local-dir $BASISFLOW_ASSET_ROOT
+hf download a1233646/BasisFlow basisflow_sana_4step.safetensors basisflow_sana_1step.safetensors --local-dir weights
+
+# 4. Inception weights and the teacher's statistics, verified by SHA-256
+python benchmark.py preset=fid_t step=prepare
+
+# 5. Smoke test: 8 images per dataset by student and teacher, about 3 minutes
+python benchmark.py preset=smoke task=sana_4step inference.checkpoint=weights/basisflow_sana_4step.safetensors
+```
+
+Then measure FID-T:
+
+```bash
+# LAION-Aesthetic held-out 5K: 5,000 images, about 1 hour on one GPU
+python benchmark.py preset=fid_t task=sana_4step datasets=heldout \
+    inference.checkpoint=weights/basisflow_sana_4step.safetensors name=released_4step
+
+# COCO 2014 30K: 30,000 images, about 6 hours on one GPU
+python benchmark.py preset=fid_t task=sana_4step datasets=coco \
+    inference.checkpoint=weights/basisflow_sana_4step.safetensors name=released_4step
+```
+
+For the 1-NFE student use `task=sana_1step` and its weights. For a checkpoint of your own, `inference.checkpoint` takes
+the folder of a training checkpoint, such as `$BASISFLOW_RUN_ROOT/<run>/checkpoints/checkpoint-s012000-d018000`. Give
+every checkpoint its own `name`.
+
+The table is printed and saved as `$BASISFLOW_RUN_ROOT/benchmark/<name>/fid_t.md`. `results_fid_t.json` next to it holds
+the unrounded values, the complete configuration, and the SHA-256 of the checkpoint and of the teacher statistics.
+
+### Evaluation Datasets and Initial Noise
+
+| Dataset | Images | Ordered prompts and seeds | Seed of image 0 |
+|---|---:|---|---|
+| LAION-Aesthetic held-out 5K (`heldout`) | 5,000 | [`laion_5k/prompts_and_seeds.jsonl`](assets/benchmark/laion_5k/prompts_and_seeds.jsonl) | `3366810204509700677` |
+| COCO 2014 30K (`coco`) | 30,000 | [`coco_30k/prompts_and_seeds.jsonl`](assets/benchmark/coco_30k/prompts_and_seeds.jsonl) | `278945729244029771` |
+
+These are the prompts and seeds of the paper's BasisFlow row. The lists let you reproduce the evaluation with your own
+code. Every line describes one image:
+
+```json
+{"rank": 0, "uid": "laion65_00000", "prompt": "Cadas di tepian by Dany Fachry - Landscapes Beaches (  )", "seed": "3366810204509700677"}
+```
+
+Seeds are strings because many JSON readers turn integers of this size into doubles and round them. Use the prompts as
+they are, including repeated spaces and tabs. The seed fixes the initial noise of an image:
+
+```python
+generator = torch.Generator("cpu").manual_seed(int(record["seed"]))
+noise = torch.randn((1, 32, 32, 32), generator=generator, dtype=torch.float32).to(torch.bfloat16)
+```
+
+### Precomputed Teacher Statistics
+
+FID-T sees the teacher only through the mean and the covariance of its Inception features. We publish both, so nobody has
+to generate the teacher's 35,000 images again:
+
+| Statistics | SHA-256 |
+|---|---|
+| [`laion_5k_teacher_inception_stats.npz`](https://github.com/iClaude1998/Basis-Flow/releases/download/evaluation-references-v1/laion_5k_teacher_inception_stats.npz) | `06da21649c22748c4931d31ca36947b220e5a003b76a82977be18ffd1b82e27b` |
+| [`coco_30k_teacher_inception_stats.npz`](https://github.com/iClaude1998/Basis-Flow/releases/download/evaluation-references-v1/coco_30k_teacher_inception_stats.npz) | `2b4400945f78e8ef7cd9c461689e33d8b3005dad69fc2d525f83484e08fa282d` |
+
+`preset=fid_t` downloads them to `$BASISFLOW_ASSET_ROOT/benchmark/{laion_5k,coco_30k}/teacher_inception_stats.npz` and
+verifies the SHA-256 at every start. To download and verify them by hand:
+
+```bash
+RELEASE=https://github.com/iClaude1998/Basis-Flow/releases/download/evaluation-references-v1
+curl -LO $RELEASE/laion_5k_teacher_inception_stats.npz && curl -LO $RELEASE/coco_30k_teacher_inception_stats.npz
+curl -LO $RELEASE/SHA256SUMS && sha256sum --check --ignore-missing SHA256SUMS
+```
+
+The files hold `mu` (2048) and `sigma` (2048 × 2048, divided by N − 1) in float64, the format of
+[pytorch-fid](https://github.com/mseitzer/pytorch-fid). Other code can therefore use them directly:
+
+```bash
+python -m pytorch_fid <folder with the 5,000 student images as PNG files> laion_5k_teacher_inception_stats.npz
+```
+
+Expect a slightly different number (by 0.02 in our test). The distance is computed alike, but this command leaves PyTorch's
+reduced-precision TF32 convolutions on, which `benchmark.py` turns off, as the paper's evaluation did.
+
+`metadata.json` beside each prompt list ([LAION](assets/benchmark/laion_5k/metadata.json),
+[COCO](assets/benchmark/coco_30k/metadata.json)) records what the statistics describe: prompts and seeds, teacher and
+sampler, feature extractor, origin, and what has and has not been verified.
+
+The statistics are valid for the full dataset and for FID-T only. `benchmark.py` compares them with your run and stops if
+the prompts, the seeds, the number of images, the base model, the sampler or the feature extractor differ. A `limit`, for
+example, always makes the teacher generate its own images. KID-T needs the features of every single image, CMMD-T needs CLIP
+features, and LPIPS-T needs the images themselves.
+
+### Generating Teacher References
+
+To build the reference from scratch, let the teacher draw its images:
+
+```bash
+python benchmark.py preset=fid_t task=sana_4step datasets=heldout teacher_reference=generate \
+    inference.checkpoint=weights/basisflow_sana_4step.safetensors name=released_4step
+```
+
+This takes about 4.5 hours for LAION 5K and 27 hours for COCO 30K on one GPU, and it is done once: all students share the
+teacher's images. Its statistics are saved as `teacher_inception_stats.npz`, in the format above, below
+`$BASISFLOW_RUN_ROOT/benchmark/teacher_sana/<dataset>/metrics/inception/`. The presets `table1`, `table5` and `all` always
+work this way.
+
+### Reproducing Table 1
+
+The other metrics of Table 1 need older library versions and have an environment of their own. `benchmark.py` is always
+started in the main environment and calls this one by itself.
 
 ```bash
 conda create -n basisflow-metrics python=3.10 -y && conda activate basisflow-metrics
 pip install -r metrics/requirements/metrics.txt && pip install --no-deps image-reward==1.5
 export BASISFLOW_METRICS_PYTHON=$(which python)
+conda activate basisflow
 
-conda create -n basisflow-judges python=3.13 -y && conda activate basisflow-judges      # vLLM: UnifiedReward, TerraVis
+# COCO photographs, for the FID on COCO only (6.6 GB)
+curl -LO http://images.cocodataset.org/zips/val2014.zip && unzip -q val2014.zip -d $BASISFLOW_ASSET_ROOT/coco
+
+CKPT=weights/basisflow_sana_4step.safetensors          # or your own checkpoint
+python benchmark.py preset=table1 step=prepare
+python benchmark.py preset=table1 task=sana_4step inference.checkpoint=$CKPT name=released_4step limit=8   # functional test
+python benchmark.py preset=table1 task=sana_4step inference.checkpoint=$CKPT name=released_4step
+```
+
+The photographs may also be those of COCO 2017 (`train2017/` and `val2017/`), which are the same files, or lie elsewhere
+(`paths.coco_images=...`). With `datasets=heldout` they are not needed. `table1.md` repeats the rows of the paper and adds
+yours.
+
+### Reproducing Table 5
+
+Six of the eight scores run in the `metrics` environment. UnifiedReward and TerraVis are vision-language models behind a
+local vLLM server, which `benchmark.py` starts and stops:
+
+```bash
+conda create -n basisflow-judges python=3.13 -y && conda activate basisflow-judges
 pip install -r metrics/requirements/judges.txt
 pip install --no-deps "terravis @ git+https://github.com/ShyFoo/TerraVis.git@25ea5797e11b05206e10e4ba5a421905abf19699"
 export BASISFLOW_JUDGES_PYTHON=$(which python)
+conda activate basisflow
+
+python benchmark.py preset=table5 step=prepare
+python benchmark.py preset=table5 task=sana_4step inference.checkpoint=$CKPT name=released_4step limit=8   # functional test
+python benchmark.py preset=table5 task=sana_4step inference.checkpoint=$CKPT name=released_4step
 ```
 
-Then, in the main environment, with a checkpoint trained by this code (the released 4-NFE weights run as well,
-but they are not the model of the paper's tables, see the note under [Training](#training)):
+The judge of TerraVis, Gemma 4 31B, needs a GPU with about 80 GB; `skip=terravis` leaves it out. `python benchmark.py
+task=sana_4step inference.checkpoint=$CKPT name=released_4step` without a preset produces both tables.
+
+**Ranks.** Your run takes the place of the paper's BasisFlow row among the seven other methods. The paper ranked unrounded
+scores, of which only the printed, rounded values are available. Where a printed value equals yours, the order of the two is
+unknown; the table then gives an approximate rank with its possible range, such as `≈2.25 [1.50–3.00]`. The ranks of the
+gaps to the teacher are computed from printed values, in the paper as well, and are exact.
+
+### Choosing Steps, Metrics and Datasets
+
+The preset decides what is measured. The other options narrow it down and never add to it:
+
+| Option | Effect |
+|---|---|
+| `datasets=heldout`, `coco` or `'[heldout,coco]'` | only these datasets |
+| `step=prepare` | check the environments and download what the preset needs; nothing is computed |
+| `step=images`, `speed`, `round1`, `round2` or `tables` | only this step. `round1` are the distances of Table 1, `round2` the scores of Table 5. The step must belong to the preset |
+| `skip=lpips` or `'skip=[terravis,vqascore]'` | leave metrics out: `inception` (FID, KID), `clip` (CMMD), `lpips`, `scores` (Aesthetic, PickScore, HPSv2, ImageReward, CLIPScore), `vqascore`, `unifiedreward`, `terravis` |
+| `limit=8` | a functional test on the first 8 images (at least 2) of every dataset. Results go to `smoke8/`, are marked as a test, and are not compared with the paper |
+| `teacher_reference=precomputed` or `generate` | for `fid_t`: published statistics (default), or the teacher's own images |
+
+### Multi-GPU Evaluation
 
 ```bash
-python benchmark.py step=prepare                                  # metric models, about 110 GB, all pinned
-CKPT=$BASISFLOW_RUN_ROOT/sana_4step_12kg18kd/checkpoints/checkpoint-s012000-d018000    # or exported weights
-python benchmark.py task=sana_4step inference.checkpoint=$CKPT limit=8          # smoke test, about 20 minutes
-python benchmark.py task=sana_4step inference.checkpoint=$CKPT 'gpus=[0,1]'     # the full evaluation
+python benchmark.py preset=fid_t task=sana_4step inference.checkpoint=$CKPT name=released_4step 'gpus=[0,1,2,3]'
 ```
 
-- **Data.** The prompts are in [`assets/benchmark/`](assets/benchmark); the noise seed of an image is a hash of
-  its number and prompt. Prompts and seeds are the ones of the paper's BasisFlow row, and the images are made
-  one at a time, as they were for it. The photographs for FID are expected in `$BASISFLOW_ASSET_ROOT/coco`
-  (`paths.coco_images`): either `val2014/` of COCO 2014, or `train2017/` and `val2017/` of COCO 2017, which
-  hold the same files.
-- **Output.** `$BASISFLOW_RUN_ROOT/benchmark/<name>/table1.md`, `table5.md` and `results.json` (unrounded).
-  The tables repeat the rows printed in the paper and add the evaluated student, ranked in the place of the
-  paper's BasisFlow row. Use a different `name=...` for every checkpoint; the teacher's images and scores are
-  shared by all of them.
-- **Parts.** `step=images|speed|round1|round2|tables` runs one step, `datasets=heldout` one dataset, and
-  `skip=terravis` or `'skip=[terravis,unifiedreward]'` leaves metrics out.
-- **Resuming.** Start the same command again: finished images and results are never recomputed.
-- **Cost.** Seconds per image on one RTX PRO 6000 (300 W): teacher 3.2, 4-NFE student 0.7, TerraVis 2.5 to 3
-  (it asks its judge more than 20 questions per image), UnifiedReward 0.4, VQAScore 0.13, the five other scores
-  together 0.13. Both datasets take about 100 GPU hours for the first student and about 40 for every further
-  one, because the teacher's part is kept; more than half of that is TerraVis. The images of one model fill
-  67 GB. The judge of TerraVis, Gemma 4 31B, needs a GPU with about 80 GB (tested on 96 GB); VQAScore needs
-  45 GB of main memory per GPU while it loads.
+Every stage runs one process per listed GPU. The numbers count within `CUDA_VISIBLE_DEVICES` if it is set. The images do
+not depend on how many GPUs share the work.
+
+### Resuming Evaluation
+
+Start the same command again. Finished images and results are kept and only the rest is computed. Three kinds of work are
+stored, each with a record of everything it depends on:
+
+| Stored | Depends on |
+|---|---|
+| images | prompts and seeds, base model, resolution, text encoding, batch sizes; for the student also the contents of the checkpoint, the temporal basis and the sampling times; for the teacher also guidance and time grid |
+| features and scores of an image | settings, package versions and weights of the metric |
+| distances | definition of the distance, the features, and the reference (the teacher's images or the published statistics) |
+
+So a new version of one metric recomputes that metric and no image. Images of another checkpoint or protocol are never
+mixed with or replaced by new ones: the command stops and names the difference. Choose another `name=...` for another
+student, or another `paths.benchmark=...` for other teacher settings. Existing files are never deleted.
+
+Every value in the tables and in `results_<preset>.json` has a status: `computed` by this command, `cached` from an earlier
+one, `skipped`, `failed` or `missing`. A skipped metric is shown without a value, even if an earlier result exists.
+
+### Evaluation Protocol and Reproducibility
+
+| | |
+|---|---|
+| Base model | `Efficient-Large-Model/Sana_1600M_1024px_BF16_diffusers`, revision `e2b3c0cbffebcd09d83805e88b9f5f106afc74ac` |
+| Teacher | 50 Euler steps on a uniform time grid, classifier-free guidance 4.5, bfloat16 |
+| Student | EMA weights; four anchors for 4 NFE, one evaluation for 1 NFE; no guidance; bfloat16 backbone |
+| Images | 1024 × 1024, generated and decoded one at a time |
+| FID-T, FID | 2048-d InceptionV3 features of pytorch-fid 0.3.0, batches of 16, TF32 off; mean and covariance (N − 1) in float64 |
+| KID-T | the same features, cubic polynomial kernel, 100 subsets of 1,000 images |
+| CMMD-T | CLIP ViT-L/14 at 336 px, Gaussian kernel with σ = 10 |
+| LPIPS-T | AlexNet, version 0.1, on images of the same prompt and noise |
+| Table 5 | weights and code pinned in [`metrics/common.py`](metrics/common.py) and [`metrics/requirements/`](metrics/requirements) |
+
+**Verified**
+
+- *FID-T code.* From the stored features of the 1-NFE student's first evaluation, this code and the published statistics give
+  13.898202603935 (LAION) and 11.288595833192 (COCO). The values recorded then were 13.898202603937 and 11.288595833191.
+- *Prompts and noise.* All 35,000 prompts, identifiers and seeds equal the lists of the paper's evaluation.
+- *Images.* With the same 4-NFE weights, this repository and the sampling code of the paper's evaluation give identical
+  pixels (8 prompts per dataset). It also reproduces the first 32 teacher images behind each statistics file, pixel for
+  pixel, on the same GPU model.
+
+**Not verified**
+
+- *The paper's 11.27, 4.05 and 18.60.* We have not measured them again with this repository, because it takes the paper's
+  checkpoint, and we have not repeated the full training with the released code.
+- *The teacher behind them.* The published statistics follow the paper's protocol, but their teacher images were generated on
+  another machine than those of the paper's BasisFlow row. We could not compare the two sets, so a small difference in FID-T
+  is possible even with the paper's checkpoint.
+
+Sampling in bfloat16 is not bitwise identical across GPU models. On another GPU the images, and with them FID-T, will differ
+slightly from ours.
+
+**Time and space.** Seconds per image on one RTX PRO 6000 (300 W): teacher 3.2, 4-NFE student 0.7, TerraVis 2.5 to 3,
+UnifiedReward 0.4, VQAScore 0.13, the five other scores together 0.13. `preset=all` takes about 100 GPU hours for the first
+student and about 40 for every further one, more than half of it TerraVis. The images of one model fill 67 GB. VQAScore
+needs 45 GB of main memory per GPU while it loads.
+
+**Tests.** `python -m unittest discover tests` checks prompts, seeds, presets, statistics, caching and ranks without a GPU, in
+about a minute.
 
 ## Training
 
@@ -313,7 +547,7 @@ from it, and the trainer refuses a corpus that was built on a different basis (`
 main.py               select a task, freeze its configuration, launch / resume training
 train.py              the distillation loop (one process per GPU)
 evaluation.py         sampling from a distilled student
-benchmark.py          the paper's evaluation of a student: images, speed, both rounds of metrics, tables
+benchmark.py          the paper's evaluation of a student: FID-T, Table 1, Table 5
 basis_extraction.py   global temporal basis: manifest -> teacher trajectories -> weighted temporal PCA
 interval_design.py    interval ends and read-out matrix of the equation loss
 teacher_corpus.py     training samples and their teacher targets (offline corpus / online manifest)
@@ -321,8 +555,9 @@ configs/              Hydra configuration: config.yaml (method), backbone/ (mode
 models/               backbones/ (model interface + SANA), student, trajectory head, teacher, discriminator
 loss/                 multi_interval.py (L_multi), trajectory.py (endpoint), adversarial.py (L_GAN)
 metrics/              the metrics behind benchmark.py, one module each, and requirements/ of their environments
+tests/                checks of the evaluation that need no GPU: python -m unittest discover tests
 utils/                temporal basis and analytic integration, schedule, data, checkpoints, logging
-assets/               interval design, evaluation sets, exclusion lists, benchmark prompts, figures
+assets/               interval design, evaluation sets, exclusion lists, figures; benchmark/: prompts, seeds, metadata
 third_party/SenseFlow the discriminator implementation (Apache-2.0)
 ```
 
