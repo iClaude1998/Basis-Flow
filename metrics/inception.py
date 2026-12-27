@@ -11,7 +11,7 @@ import numpy as np
 
 from metrics.common import batches, run, torch_device
 
-BATCH = 8
+BATCH = 16                   # as for the paper; the last bits of a feature depend on it
 
 
 def load_model(args):

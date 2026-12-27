@@ -46,7 +46,7 @@ from metrics import assets, tables
 from metrics.common import ImageSet
 from utils.config import freeze, register_resolvers, validate
 from utils.io import atomic_write_text, sha_file
-from utils.prompts import canonical_json
+from utils.prompts import normalize_prompt
 
 register_resolvers()
 STEPS = ("images", "speed", "round1", "round2", "tables")
@@ -54,19 +54,22 @@ METRICS = {                  # module of metrics/: (its environment, the step th
     "inception": ("metrics", "round1"), "clip": ("metrics", "round1"), "lpips": ("metrics", "round1"),
     "scores": ("metrics", "round2"), "vqascore": ("metrics", "round2"), "unifiedreward": ("judges", "round2"),
     "terravis": ("judges", "round2")}
-PROMPTS = {"heldout": ("laion_heldout_5k.txt", "laion65_{:05d}"), "coco": ("coco2014_30k.txt", "coco30k_{:06d}")}
+PROMPTS = {                  # the prompts, the identifier of image i, and the text whose hash is its noise seed
+    "heldout": ("laion_heldout_5k.txt", "laion65_{:05d}", "MFD_PAPER_PROTOCOL_EVAL_V1|heldout_noise|{}|{}"),
+    "coco": ("coco2014_30k.txt", "coco30k_{:06d}", "COCO2014_ZERO_SHOT_EVAL_V1|coco14_30k|noise|{}|{}")}
 
 
 # ---------------------------------------------------------------------- what is evaluated
 def prompt_records(dataset, limit):
-    """The images of a dataset: identifier, prompt, noise seed, file.  The seed is a hash of the identifier, so
-    every model draws image i from the same noise."""
-    file, uid_format = PROMPTS[dataset]
+    """The images of a dataset: identifier, prompt, noise seed, file.  The seed is a hash of the image's number and
+    prompt, so every model draws image i from the same noise.  These are the seeds of the paper's BasisFlow row."""
+    file, uid_format, seed_format = PROMPTS[dataset]
     prompts = (REPO / "assets" / "benchmark" / file).read_text(encoding="utf-8").split("\n")[:-1]
     records = []
     for i, prompt in enumerate(prompts[:limit]):
         uid = uid_format.format(i)
-        digest = hashlib.sha256(canonical_json(["basisflow.wave3.initial.v1", dataset, 0, uid]).encode()).digest()
+        text = normalize_prompt(prompt) if dataset == "heldout" else prompt
+        digest = hashlib.sha256(seed_format.format(i, text).encode()).digest()
         records.append({"uid": uid, "prompt": prompt, "seed": int.from_bytes(digest[:8], "little") % (2 ** 63 - 1),
                         "file": f"images/{i // 1000:03d}/{uid}.png"})
     return records

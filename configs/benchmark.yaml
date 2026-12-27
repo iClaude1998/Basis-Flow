@@ -13,10 +13,10 @@ skip: []                         # metrics to leave out: inception (FID, KID), c
 gpus: [0]                        # every stage runs one process per listed GPU
 limit: null                      # smoke test: only the first N images of every set, kept in smoke<N>/
 
-images:                          # part of an image's identity: bf16 rounding depends on the batch
-  student_batch: 8
-  teacher_batch: 4
-  decode_batch: 2
+images:                          # part of an image's identity: bf16 rounding depends on what shares a batch.
+  student_batch: 1               #   The paper's images were made one at a time; larger batches save little time
+  teacher_batch: 1
+  decode_batch: 1
 
 python:                          # interpreters of the two environments of metrics/requirements
   metrics: ${oc.env:BASISFLOW_METRICS_PYTHON,null}

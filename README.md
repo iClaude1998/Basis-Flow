@@ -178,8 +178,10 @@ python benchmark.py task=sana_4step inference.checkpoint=$CKPT 'gpus=[0,1]'     
 ```
 
 - **Data.** The prompts are in [`assets/benchmark/`](assets/benchmark); the noise seed of an image is a hash of
-  its number. The photographs for FID are expected in `$BASISFLOW_ASSET_ROOT/coco` (`paths.coco_images`):
-  either `val2014/` of COCO 2014, or `train2017/` and `val2017/` of COCO 2017, which hold the same files.
+  its number and prompt. Prompts and seeds are the ones of the paper's BasisFlow row, and the images are made
+  one at a time, as they were for it. The photographs for FID are expected in `$BASISFLOW_ASSET_ROOT/coco`
+  (`paths.coco_images`): either `val2014/` of COCO 2014, or `train2017/` and `val2017/` of COCO 2017, which
+  hold the same files.
 - **Output.** `$BASISFLOW_RUN_ROOT/benchmark/<name>/table1.md`, `table5.md` and `results.json` (unrounded).
   The tables repeat the rows printed in the paper and add the evaluated student, ranked in the place of the
   paper's BasisFlow row. Use a different `name=...` for every checkpoint; the teacher's images and scores are
@@ -187,7 +189,7 @@ python benchmark.py task=sana_4step inference.checkpoint=$CKPT 'gpus=[0,1]'     
 - **Parts.** `step=images|speed|round1|round2|tables` runs one step, `datasets=heldout` one dataset, and
   `skip=terravis` or `'skip=[terravis,unifiedreward]'` leaves metrics out.
 - **Resuming.** Start the same command again: finished images and results are never recomputed.
-- **Cost.** Seconds per image on one RTX PRO 6000 (300 W): teacher 3.2, 4-NFE student 0.65, TerraVis 2.5 to 3
+- **Cost.** Seconds per image on one RTX PRO 6000 (300 W): teacher 3.2, 4-NFE student 0.7, TerraVis 2.5 to 3
   (it asks its judge more than 20 questions per image), UnifiedReward 0.4, VQAScore 0.13, the five other scores
   together 0.13. Both datasets take about 100 GPU hours for the first student and about 40 for every further
   one, because the teacher's part is kept; more than half of that is TerraVis. The images of one model fill

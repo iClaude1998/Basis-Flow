@@ -21,7 +21,8 @@ def canonical_json(obj) -> str:
 
 
 def normalize_prompt(prompt: str) -> str:
-    """Used only to recognise duplicates: Unicode NFKC, collapsed whitespace, case-folded."""
+    """Unicode NFKC, collapsed whitespace, case-folded: to recognise duplicates, and for the noise seeds of the
+    held-out evaluation prompts (benchmark.py)."""
     return " ".join(unicodedata.normalize("NFKC", prompt).split()).casefold()
 
 
