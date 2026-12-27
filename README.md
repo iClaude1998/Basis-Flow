@@ -207,21 +207,33 @@ Both tasks make 12,000 student and 18,000 discriminator optimizer updates:
 | Student updates | 4-NFE (`sana_4step`) | 1-NFE (`sana_1step`) |
 |---|---|---|
 | 0 → 8,500 | four-anchor supervision from the first update: 0.375 · `L_multi` (E2–E5) + 0.375 · endpoint loss | equation loss (E1–E5) |
+| at 4,000 | new optimizer, new EMA and a new learning-rate warm-up; the weights go on | – |
 | at 8,500 | 500 discriminator-only warm-up updates | 500 discriminator-only warm-up updates |
 | 8,500 → 12,000 | four-anchor supervision + adversarial loss | equation loss + adversarial loss |
 
 The adversarial weight ramps from 0 to 2 over 1,000 updates, with 5 discriminator updates per student
-update; for the 4-NFE student the adversarial term of an anchor `t` is weighted by `t²` (the paper's
-`(t_m − 1)²`, with the time running the other way), so earlier anchors gain more from it. A 4-NFE update
-uses 24 paired teacher trajectories, 6 per sampling anchor; a 1-NFE update uses 32. Both run on 2 GPUs
-with 4 gradient micro-batches each; the backbone is frozen in bf16, LoRA and head are trained in fp32.
-One optimizer and one EMA run through the whole schedule.
+update. A 4-NFE update uses 24 paired teacher trajectories, 6 per sampling anchor; a 1-NFE update uses 32.
+Both run on 2 GPUs with 4 gradient micro-batches each; the backbone is frozen in bf16, LoRA and head are
+trained in fp32.
+
+`sana_4step` is the recipe of the BasisFlow model in the paper's tables. The code counts time from `t = 1` at the
+noise to `t = 0` at the data, the paper in the opposite direction:
+
+$$t_{\mathrm{paper}} = 1 - t_{\mathrm{code}}$$
+
+The adversarial term of a sampling anchor is weighted by
+
+$$\alpha = (1 - t_{\mathrm{code}})^2 = t_{\mathrm{paper}}^2$$
+
+which gives 0, 1/16, 1/4 and 9/16 from the first anchor (the noise) to the last. Two details of this recipe
+differ from the text of the paper: the paper prints the weight as `(t_m − 1)²`, the opposite order, and it does
+not mention that optimizer, EMA and learning rates restart at update 4,000.
 
 > **Released weights.** The 4-NFE checkpoint on Hugging Face was trained with an earlier version of this
-> recipe: it started with 4,000 one-step updates (equation loss E1–E5, then an optimizer and EMA reset),
-> added an intra-segment guidance loss on 8 extra samples per update, and weighted the adversarial term by
-> `(1 − t)²`. It is not the model evaluated in the paper, so its results need not match the paper's tables.
-> The current code implements the recipe as described in the paper. The 1-NFE recipe has not changed.
+> recipe and is not the model evaluated in the paper, so its results need not match the paper's tables. Its
+> first 4,000 updates trained the one-step prediction only (equation loss E1–E5); the updates after them used
+> E1–E5 instead of E2–E5 and added an intra-segment guidance loss on 8 extra samples. The 1-NFE recipe has
+> not changed.
 
 All hyper-parameters are in
 [`configs/config.yaml`](configs/config.yaml) and [`configs/task/`](configs/task); any value can be
@@ -326,9 +338,11 @@ third_party/SenseFlow the discriminator implementation (Apache-2.0)
   any machine. The basis file and the interval design are reproduced exactly from the same teacher
   trajectories; on hardware where the trajectories differ, regenerate basis, interval design and corpus
   together and set `basis_sha256` to the new basis.
-- **Determinism.** Data assignment is a pure function of the update index, checkpoints store every random
-  stream, and a resumed run continues bit for bit. The 1-NFE task additionally runs with
-  `torch.use_deterministic_algorithms(True)`.
+- **Determinism.** Data assignment is a pure function of the update index and checkpoints store every random
+  stream, so a resumed run continues with the same samples and noise. The 1-NFE task runs with
+  `torch.use_deterministic_algorithms(True)`. The 4-NFE task runs without it, as the model of the paper did;
+  the backward pass of PyTorch's fused attention kernels is then not deterministic, and two runs can differ
+  by rounding.
 
 ## Acknowledgements
 

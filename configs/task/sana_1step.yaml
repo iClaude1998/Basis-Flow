@@ -14,6 +14,7 @@ run_name: sana_1step_12kg18kd
 schedule:
   nfe: 1
   total_updates: 12000
+  restart_at: null
   gan_start: 8500
   gan_ramp: 1000
   d_warmup: 500

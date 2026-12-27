@@ -13,8 +13,8 @@ Supervision (see ``utils/schedule.py``), from the first update:
   1-NFE   multi-interval equation loss (E1-E5, q predicted at the noise anchor)
   from gan_start, + lambda_adv * the image-space adversarial term
 
-A student update uses 24 (4-NFE) or 32 (1-NFE) paired teacher trajectories over 2 ranks and 4 gradient
-micro-batches per rank.
+The optimizer and the EMA of the 4-NFE student start afresh once, at restart_at.  A student update uses 24
+(4-NFE) or 32 (1-NFE) paired teacher trajectories over 2 ranks and 4 gradient micro-batches per rank.
 
 The teacher targets of the paired samples are read from the precomputed corpus (``corpus.mode=offline``)
 or computed by the frozen teacher as the samples are drawn (``corpus.mode=online``); the training loop is
@@ -85,6 +85,14 @@ def ensure_gan(ctx):
     assert not any(p.requires_grad for p in clip.m.parameters())
     assert not any(p.requires_grad for p in dec.parameters())
     ctx.D, ctx.dopt, ctx.clip, ctx.dec = D, opt, clip, dec
+
+
+def restart_optimizer(ctx):
+    """A new AdamW, and a new EMA that starts from the current raw weights.  The weights, the clocks and the
+    training stream go on; ``Schedule.learning_rates`` begins both warm-ups again at the same update."""
+    ctx.opt = make_optimizer(ctx.head_p, ctx.lora_p, ctx.cfg.optimizer)
+    ctx.ema = EMA(ctx.student, decay=float(ctx.cfg.student.ema_decay))
+    ctx.restarted = True
 
 
 # ------------------------------------------------------------------ supervised backward passes
@@ -299,7 +307,7 @@ def distill(cfg):
                     "eval_sets": sha_file(out / "data/eval_sets.pt")}
     ctx = SimpleNamespace(
         cfg=cfg, schedule=plan, dev=dev, rank=rank, backbone=backbone, student=student, head_p=hp, lora_p=lp,
-        opt=opt, ema=EMA(student, decay=float(cfg.student.ema_decay)),
+        opt=opt, ema=EMA(student, decay=float(cfg.student.ema_decay)), restarted=False,
         D=None, dopt=None, clip=None, dec=None, teacher=None,
         integrator=BasisIntegrator(paths.basis, dev),
         text=backbone.load_text_encoder(dev, per_sample=False),
@@ -351,6 +359,10 @@ def distill(cfg):
             if collective_bad((out / "STOP").exists(), dev):
                 save_checkpoint(ctx, out, n, k)
                 break
+            if n == plan.restart_at and not ctx.restarted:      # after the checkpoint and evaluation of n
+                restart_optimizer(ctx)
+                log(f"G={n}: new student optimizer, EMA and learning-rate warm-up")
+
             # ---- discriminator: warm-up once at gan_start, then d_per_g updates before every G update
             if n >= plan.gan_start:
                 ensure_gan(ctx)
@@ -378,16 +390,14 @@ def distill(cfg):
 
             # ---- student
             lam = plan.lambda_adv(n)
-            # the anchor the generator micro-batch of this update will draw and its weight t^2 (> 0 at all four)
+            # the anchor the generator micro-batch of this update will draw (4-NFE: weight 0 at the noise anchor)
             anchor = gan_anchor(cfg.seeds.gan, plan.nfe, "joint", n, plan.d_per_g)
             active = lam * plan.omega(START_ANCHORS[anchor]) > 0
             lrh, lrl = plan.learning_rates(n)
             ctx.opt.param_groups[0]["lr"] = lrh
             ctx.opt.param_groups[1]["lr"] = lrl
             ctx.opt.zero_grad(set_to_none=True)
-            global_uids = sequence.take(plan.paired_before(n), plan.paired_count(n))
-            per = plan.paired_count(n) // world
-            batch = assemble_paired(index, reader, targets, global_uids[rank*per:(rank+1)*per])
+            batch = assemble_paired(index, reader, targets, sequence.take(*plan.paired_slice(n, rank, world)))
             t0 = time.monotonic()
             losses = multianchor_backward(ctx, model, batch, n, active) if plan.multianchor() else \
                 one_step_backward(ctx, model, batch, active)

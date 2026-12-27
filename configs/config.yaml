@@ -40,7 +40,7 @@ paths:
 
 batch:
   world_size: 2                  # ranks (GPUs)
-  global_batch: 24               # paired samples per student update, over all ranks (set per task)
+  global_batch: 24               # paired samples a student update trains on, over all ranks (set per task)
   gradient_accumulation: 4       # micro-batches per rank per update
 
 runtime:
@@ -70,6 +70,7 @@ optimizer:                       # AdamW, two parameter groups: head and LoRA
   head_warmup: 500
   head_clip: 5.0
   head_cosine_horizon: 60000     # set per task
+  head_cosine_horizon_before_restart: null   # set per task, together with schedule.restart_at
   lora_lr: 5.0e-5
   lora_warmup: 1000
   lora_clip: 1.0

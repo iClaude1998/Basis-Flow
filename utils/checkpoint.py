@@ -2,7 +2,7 @@
 
 A checkpoint folder ``checkpoint-s<student>-d<discriminator>`` holds
 
-    state.pt          head, LoRA, EMA, both optimizers, discriminator heads, clocks, data cursor
+    state.pt          head, LoRA, EMA, both optimizers, discriminator heads, clocks, stream position
     rng_rank<r>.pt    the global RNG streams of every rank
     manifest.json     SHA-256 of the files above; its presence marks the checkpoint complete
 
@@ -85,7 +85,7 @@ def save_checkpoint(ctx, out, n, k):
     digests = assert_synced(ctx)
     if rank == 0:
         payload = {"format": FORMAT, "student_step": n, "d_step": k,
-                   "phase": plan.phase(n, k),
+                   "phase": plan.phase(n, k), "restarted": ctx.restarted,
                    "head": ctx.student.head.state_dict(), "lora": lora_state(ctx.student),
                    "ema": ctx.ema.state_dict(), "optimizer": ctx.opt.state_dict(),
                    "d_heads": ctx.D.heads.state_dict() if ctx.D is not None else None,
@@ -141,11 +141,15 @@ def restore(ctx, path, ensure_gan):
         raise RuntimeError("D:G clock mismatch")
     if saved["paired_cursor"] != plan.paired_before(n):
         raise RuntimeError("paired data cursor mismatch")
+    # the checkpoint of update restart_at itself is written before the restart, which the trainer then makes
+    if n != plan.restart_at and saved["restarted"] != (plan.restart_at is not None and n > plan.restart_at):
+        raise RuntimeError("optimizer restart does not match the student clock")
     ctx.sequence.check_state(saved["sequence"])
     ctx.student.head.load_state_dict(saved["head"])
     load_lora_state(ctx.student, saved["lora"])
     ctx.ema.load_state_dict(saved["ema"])
     ctx.opt.load_state_dict(saved["optimizer"])
+    ctx.restarted = saved["restarted"]
     ctx.counts = saved["counters"]
     if saved["d_heads"] is not None:
         if n < plan.gan_start:
