@@ -1,8 +1,6 @@
 """A vLLM server on this machine, for the two judges that are vision-language models."""
-from __future__ import annotations
-
 import atexit
-import ctypes
+import contextlib
 import os
 import signal
 import socket
@@ -12,7 +10,12 @@ import time
 import urllib.request
 from pathlib import Path
 
-from metrics.common import model
+from metrics.assets import model
+
+ARGUMENTS = (                # of the command line of both judges
+    ("--logs", {"required": True, "help": "folder for the log of the server"}),
+    ("--memory-fraction", {"type": float, "default": 0.9, "help": "GPU memory of the server"}),
+    ("--start-timeout", {"type": float, "default": 1800, "help": "seconds the server may take to load the model"}))
 
 
 def start(repo, args, options, environment):
@@ -34,12 +37,9 @@ def start(repo, args, options, environment):
     log = Path(args.logs, f"vllm_{repo.split('/')[-1]}_{args.worker}.log")
     log.parent.mkdir(parents=True, exist_ok=True)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))                 # run the exit handlers
-    libc = ctypes.CDLL("libc.so.6")       # prctl(PR_SET_PDEATHSIG): stop a running server even if this process is
-                                          # killed with -9; only a server that is still loading would then stay
-    with open(log, "wb") as f:
+    with open(log, "wb") as f:                            # a session of its own: ``stop`` reaches all its processes
         server = subprocess.Popen(command, env=environment, stdin=subprocess.DEVNULL, stdout=f,
-                                  stderr=subprocess.STDOUT, start_new_session=True,
-                                  preexec_fn=lambda: libc.prctl(1, signal.SIGTERM))
+                                  stderr=subprocess.STDOUT, start_new_session=True)
     atexit.register(stop, server)
     print(f"[vllm] loading {repo} (log: {log})", flush=True)
     deadline = time.monotonic() + args.start_timeout
@@ -69,7 +69,5 @@ def stop(server):
     for sig in (signal.SIGTERM, signal.SIGKILL):          # a server that is still loading ignores the first
         if server.poll() is None:
             os.killpg(server.pid, sig)
-            try:
+            with contextlib.suppress(subprocess.TimeoutExpired):
                 server.wait(timeout=30)
-            except subprocess.TimeoutExpired:
-                pass

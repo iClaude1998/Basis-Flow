@@ -1,9 +1,7 @@
 """LPIPS (AlexNet, v0.1) between every image and the teacher's image of the same prompt and noise.
 
-    python -m metrics.lpips <student set> --teacher <teacher set>
+    python -m metrics.lpips --assets <dir> <student set> --teacher <teacher set>
 """
-from __future__ import annotations
-
 import numpy as np
 
 from metrics.common import ImageSet, batches, check_paired, run, torch_device
@@ -19,11 +17,11 @@ def load_model(args):
     device = torch_device()
     network = lpips.LPIPS(net="alex", version="0.1").to(device).eval()
     teacher = ImageSet(args.teacher)
-    reference = {r["uid"]: r for r in teacher.records}
+    of_teacher = {r["uid"]: r for r in teacher.records}
 
     def score(images, records):
         def pair(r):
-            return np.stack([np.array(images.image(r)), np.array(teacher.image(reference[r["uid"]]))])
+            return np.stack([np.array(images.image(r)), np.array(teacher.image(of_teacher[r["uid"]]))])
         check_paired(images, teacher)
         results = []
         for _, pairs in batches(records, pair, BATCH):
@@ -34,5 +32,4 @@ def load_model(args):
 
 
 if __name__ == "__main__":
-    run("lpips", __doc__, load_model, ("--teacher", {"required": True, "help": "the teacher's image set"}),
-        reference=lambda args: ImageSet(args.teacher).key)
+    run("lpips", __doc__, load_model)

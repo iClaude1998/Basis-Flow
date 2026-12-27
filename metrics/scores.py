@@ -8,13 +8,12 @@
     hps_v2          HPS V2.0: cosine of its CLIP ViT-H/14 (the tables print it times 100)
     image_reward    ImageReward V1.0
 """
-from __future__ import annotations
-
 from pathlib import Path
 
 import numpy as np
 
-from metrics.common import batches, import_module_only, model, run, torch_device
+from metrics.assets import import_module_only, model
+from metrics.common import batches, run, torch_device
 
 BATCH = 16
 AESTHETIC_HEAD = "sac+logos+ava1-l14-linearMSE.pth"
@@ -24,16 +23,24 @@ PACKAGES = {"transformers": "4.40.2", "open_clip_torch": "2.32.0", "image-reward
             "fairscale": "0.4.13"}
 
 
-def unit(x):
-    return x / x.norm(p=2, dim=-1, keepdim=True)
+def load_clip(weights, processor, device):
+    """A CLIP model of transformers.  -> (model, function (images, prompts) -> normalised embeddings of both)"""
+    from transformers import CLIPModel, CLIPProcessor
+    clip = CLIPModel.from_pretrained(model(weights)).to(device).eval()
+    process = CLIPProcessor.from_pretrained(model(processor))
+
+    def embed(images, prompts):
+        image = clip.get_image_features(**process(images=images, return_tensors="pt").to(device))
+        text = clip.get_text_features(**process(text=prompts, padding=True, truncation=True, max_length=77,
+                                                return_tensors="pt").to(device))
+        return [x / x.norm(p=2, dim=-1, keepdim=True) for x in (image, text)]
+    return clip, embed
 
 
 def aesthetic_and_clip_score(device, assets):
     import torch
     from torch.nn import Dropout, Linear, Sequential
-    from transformers import CLIPModel, CLIPProcessor
-    folder = model("openai/clip-vit-large-patch14")
-    clip, processor = CLIPModel.from_pretrained(folder).to(device).eval(), CLIPProcessor.from_pretrained(folder)
+    _, embed = load_clip("openai/clip-vit-large-patch14", "openai/clip-vit-large-patch14", device)
     head = Sequential(Linear(768, 1024), Dropout(0.2), Linear(1024, 128), Dropout(0.2), Linear(128, 64),
                       Dropout(0.1), Linear(64, 16), Linear(16, 1))
     weights = torch.load(Path(assets) / AESTHETIC_HEAD, map_location="cpu", weights_only=True)
@@ -41,22 +48,16 @@ def aesthetic_and_clip_score(device, assets):
     head.to(device).eval()
 
     def score(images, prompts):
-        image = unit(clip.get_image_features(**processor(images=images, return_tensors="pt").to(device)))
-        text = unit(clip.get_text_features(**processor(text=prompts, padding=True, truncation=True, max_length=77,
-                                                       return_tensors="pt").to(device)))
+        image, text = embed(images, prompts)
         return {"aesthetic": head(image)[:, 0], "clip_score": (image * text).sum(-1)}
     return score
 
 
 def pick_score(device):
-    from transformers import CLIPModel, CLIPProcessor
-    clip = CLIPModel.from_pretrained(model("yuvalkirstain/PickScore_v1")).to(device).eval()
-    processor = CLIPProcessor.from_pretrained(model("laion/CLIP-ViT-H-14-laion2B-s32B-b79K"))
+    clip, embed = load_clip("yuvalkirstain/PickScore_v1", "laion/CLIP-ViT-H-14-laion2B-s32B-b79K", device)
 
     def score(images, prompts):
-        image = unit(clip.get_image_features(**processor(images=images, return_tensors="pt").to(device)))
-        text = unit(clip.get_text_features(**processor(text=prompts, padding=True, truncation=True, max_length=77,
-                                                       return_tensors="pt").to(device)))
+        image, text = embed(images, prompts)
         return {"pick_score": clip.logit_scale.exp() * (image * text).sum(-1)}
     return score
 
@@ -107,15 +108,14 @@ def image_reward(device):
 
 def load_model(args):
     device = torch_device()
-    scorers = [aesthetic_and_clip_score(device, args.assets), pick_score(device), hps_v2(device),
-               image_reward(device)]
+    scorers = [aesthetic_and_clip_score(device, args.assets), pick_score(device), hps_v2(device), image_reward(device)]
 
     def score(images, records):
         results = []
-        for chunk, pil in batches(records, images.image, BATCH):
-            prompts, columns = [r["prompt"] for r in chunk], {}
+        for batch, pictures in batches(records, images.image, BATCH):
+            prompts, columns = [r["prompt"] for r in batch], {}
             for scorer in scorers:
-                columns.update({k: v.float().tolist() for k, v in scorer(pil, prompts).items()})
+                columns.update({k: v.float().tolist() for k, v in scorer(pictures, prompts).items()})
             results += [dict(zip(columns, row)) for row in zip(*columns.values())]
         return results
     return score

@@ -1,14 +1,10 @@
 # @package _global_
-# SANA-1.6B, 4-NFE student.  12,000 student + 18,000 discriminator optimizer updates.
-# This is the recipe of the 4-NFE model evaluated in the paper.
+# 4-NFE student of SANA-1.6B: the recipe of the model evaluated in the paper.
 #
-#   student updates     0 ->  8500   four-anchor supervision from the first update:
-#                                    0.375 * multi-interval equation loss (E2-E5) + 0.375 * endpoint loss,
-#                                    24 paired teacher trajectories per update, 6 per sampling anchor
-#                    at 4000         new optimizer, EMA and learning-rate warm-up; the weights go on
-#                    at 8500         500 discriminator-only warm-up updates
-#                    8500 -> 12000   the same supervision + adversarial term (anchor weight (1 - t)^2,
-#                                    lambda 0 -> 2 over 1,000 updates), 5 D updates per G
+#   student updates     0 -  8500   0.375 * equation loss (E2-E5) + 0.375 * endpoint loss at all four anchors
+#              at    4000           new optimizer, EMA and learning-rate warm-up; the weights go on
+#              at    8500           500 updates of the discriminator alone
+#                 8500 - 12000     the same supervision + adversarial loss, 5 discriminator updates per student update
 defaults:
   - override /backbone: sana
 
@@ -19,21 +15,21 @@ schedule:
   total_updates: 12000
   restart_at: 4000
   gan_start: 8500
-  gan_ramp: 1000
+  gan_ramp: 1000                 # updates over which lambda_adv grows from 0 to gan_weight
+  gan_weight: 2.0
   d_warmup: 500
   d_per_g: 5
-  gan_weight: 2.0
 
 batch:
-  global_batch: 24
+  global_batch: 24               # samples per update over all GPUs
 
 loss:
-  equations: [1, 2, 3, 4]
+  equations: [1, 2, 3, 4]        # E2-E5
+  w_multi: 0.375
+  w_endpoint: 0.375
 
 optimizer:
-  head_cosine_horizon: 60000                 # counted from the restart
+  head_cosine_horizon: 60000     # counted from the restart
   head_cosine_horizon_before_restart: 20000
 
-runtime:
-  deterministic: false
-  memory_fraction: 0.60
+deterministic: false             # torch.use_deterministic_algorithms

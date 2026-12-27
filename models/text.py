@@ -1,28 +1,17 @@
-"""Frozen CLIP text embedding that conditions the discriminator.
-
-The text encoder of the generative model itself belongs to its backbone (``models/backbones``)."""
-from __future__ import annotations
-
+"""The text condition of the discriminator: CLIP ViT-L/14 embeddings of the prompts."""
 import torch
-import torch.nn.functional as Fn
+import torch.nn.functional as F
+from transformers import CLIPTextModelWithProjection, CLIPTokenizer
 
 
 class ClipTextEncoder:
-    """Frozen CLIP ViT-L/14 text tower with projection, L2-normalised, 77 tokens, one prompt at a time."""
-
-    def __init__(self, clip_dir, device):
-        from transformers import CLIPTextModelWithProjection, CLIPTokenizer
-        self.dev = device
-        self.tok = CLIPTokenizer.from_pretrained(str(clip_dir), local_files_only=True)
-        self.m = CLIPTextModelWithProjection.from_pretrained(
-            str(clip_dir), local_files_only=True).to(device, torch.float32).eval()
-        self.m.requires_grad_(False)
+    def __init__(self, folder, device):
+        self.device, self.tokenizer = device, CLIPTokenizer.from_pretrained(folder)
+        self.model = CLIPTextModelWithProjection.from_pretrained(folder).to(device, torch.float32).eval()
+        self.model.requires_grad_(False)
 
     @torch.no_grad()
     def encode(self, prompts):
-        outs = []
-        for p in prompts:
-            t = self.tok([p], padding=True, truncation=True, max_length=77, return_tensors="pt").to(self.dev)
-            o = self.m(input_ids=t["input_ids"], attention_mask=t["attention_mask"])
-            outs.append(Fn.normalize(o.text_embeds.float(), dim=-1))
-        return torch.cat(outs)
+        """-> [n, 768], unit length"""
+        tokens = self.tokenizer(prompts, padding=True, truncation=True, max_length=77, return_tensors="pt")
+        return F.normalize(self.model(**tokens.to(self.device)).text_embeds, dim=-1)

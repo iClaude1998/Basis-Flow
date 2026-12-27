@@ -2,15 +2,13 @@
 
     python -m metrics.clip --assets <dir> <image set> ...
 
-Preprocessing is that of the official CMMD code (centre square, PIL bicubic resize to 336).  That code runs
-the same weights in JAX; its features and this file's differ by rounding only, which moves the CMMD of 5,000
-images by about 1e-5.
+Preprocessing is that of the official CMMD code (centre square, PIL bicubic resize to 336).  That code runs the same
+weights in JAX; its features and these differ by rounding only, which moves the CMMD of 5,000 images by about 1e-5.
 """
-from __future__ import annotations
-
 import numpy as np
 
-from metrics.common import batches, model, run, torch_device
+from metrics.assets import model
+from metrics.common import batches, run, torch_device
 
 BATCH = 8
 SETTINGS = {"network": "CLIP ViT-L/14 at 336 px, normalised image embedding", "dimension": 768, "batch": BATCH,

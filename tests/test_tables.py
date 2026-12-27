@@ -11,16 +11,6 @@ def mean(ranks, i):
     return sum(r[i] for r in ranks) / len(ranks)
 
 
-class Teacher(unittest.TestCase):
-    def test_another_teacher_is_reported(self):
-        printed = PAPER["table5"]["coco"]["Teacher"]
-        cells = {k: {"value": v + 0.0004, "status": "computed"} for k, v in printed.items()}
-        self.assertEqual(tables.other_teacher(printed, cells), [])
-        cells["unified_reward"]["value"] = 3.9
-        cells["terravis"]["value"] = None
-        self.assertEqual(tables.other_teacher(printed, cells), ["UnifiedReward (3.90, paper 2.93)"])
-
-
 class Ranks(unittest.TestCase):
     def test_rank(self):
         self.assertEqual(tables.rank(2.504, [1.00, 2.50, 3.00], 2), (2, 3))              # 2.50 may have been 2.5049
@@ -29,7 +19,7 @@ class Ranks(unittest.TestCase):
         self.assertEqual(tables.gap_rank(0.2, [0.1, 0.2, 0.3]), (2.5, 2.5))
         self.assertEqual(tables.show_rank([(1, 1), (2, 2)]), "1.50")
         self.assertEqual(tables.show_rank([(1, 1), (2, 4)]), "≈2.00 [1.50–2.50]")
-        self.assertEqual(tables.show_rank([(1, 1), None]), "–")
+        self.assertEqual(tables.show_rank([(1, 1), tables.rank(None, [], 2)]), "–")
 
     def test_table_1_of_the_paper(self):
         """Every method's printed numbers, ranked as if they were a new run: the paper's rank is in the range."""

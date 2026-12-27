@@ -33,10 +33,7 @@
       },
       "sampler": {
         "guidance_scale": 4.5,
-        "t_start": 1.0,
-        "t_end": 0.0,
-        "step_size": 0.02,
-        "round_decimals": 3
+        "steps": 50
       },
       "resolution": 1024,
       "text": {

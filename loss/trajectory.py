@@ -1,14 +1,9 @@
-"""State-space loss of the four-anchor supervision (4-NFE student only)."""
-from __future__ import annotations
+"""The endpoint loss, which trains the 4-NFE student at the states of its own roll-out."""
 
 
-def endpoint_loss(x_hat_end, x_end_teacher, e4):
-    """L_end = mean_d ( S(sg(x_j); t_j -> 0) - x_end_teacher )^2 / E4        -> [n]
+def endpoint_loss(x, x_end, energy):
+    """Distance of the endpoint x that the student reads out at a sampling anchor to the teacher's x_end.  -> [n]
 
-    Corrects the endpoint read from a student roll-out anchor towards the paired teacher endpoint.
-    Deliberately in state space and not divided by t_j^2: comparing mean velocities instead would
-    amplify the small-t anchors.  E4 is the frozen energy of the fifth equation of the interval design;
-    it depends neither on the prediction nor on t_j."""
-    n = x_hat_end.shape[0]
-    return (x_hat_end.reshape(n, -1) - x_end_teacher.reshape(n, -1).detach()).pow(2).mean(dim=1) / e4
-
+    It is measured between states: a distance of mean velocities would weigh anchors close to the data more.  ``energy``
+    is that of the fifth equation of the interval design."""
+    return (x - x_end).flatten(1).pow(2).mean(1) / energy

@@ -2,11 +2,9 @@
 
     python -m metrics.unifiedreward --logs <dir> <image set> ...
 
-An answer without a readable final score counts as "not scored": the image is left out of the mean and the
-table says how many there were.
+An answer without a readable final score counts as "not scored": the image is left out of the mean and the table says
+how many there were.
 """
-from __future__ import annotations
-
 import base64
 import io
 import json
@@ -15,7 +13,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from metrics import vllm_server
-from metrics.common import model, run
+from metrics.assets import model
+from metrics.common import run
 
 REPO = "CodeGoat24/UnifiedReward-qwen-7b"
 PARALLEL = 8                 # images judged at the same time
@@ -71,4 +70,4 @@ def load_model(args):
 
 
 if __name__ == "__main__":
-    run("unifiedreward", __doc__, load_model)
+    run("unifiedreward", __doc__, load_model, *vllm_server.ARGUMENTS)

@@ -109,8 +109,8 @@ export BASISFLOW_RUN_ROOT=/path/to/runs         # one folder per training run
 | `pca_basis.npz` | the frozen temporal basis | Hugging Face [`a1233646/BasisFlow`](https://huggingface.co/a1233646/BasisFlow), or `basis_extraction.py` |
 | `oracle_coeff_corpus_v1/` | training samples and their teacher targets | not released (537 GB): `teacher_corpus.py step=manifest` and train with `corpus.mode=online`, or collect it with `teacher_corpus.py` |
 
-Shipped in [`assets/`](assets): the interval design of the equation loss, the fixed evaluation sets, the
-list of excluded training samples and the caption rows reserved for the basis fit.
+Shipped in [`assets/`](assets): the interval design of the equation loss, the list of excluded training samples and
+the caption rows that were used to fit and check the basis.
 
 The preparation scripts additionally read the training caption table, expected at
 `dataset/labels_cleaned.tsv` (one record per line: `<image name> <TAB> <caption> <TAB> <aesthetic score> <TAB> <url>`;
@@ -139,8 +139,8 @@ The released 4-NFE weights were trained with an earlier recipe and are not the m
 `inference.checkpoint` also takes a training checkpoint folder (`<run folder>/checkpoints/checkpoint-s012000-d018000`);
 without it the latest checkpoint of the task's run folder is used. EMA weights are the default
 (`inference.weights=raw` for the raw ones of a training checkpoint). Image `i` starts from the noise of seed
-`inference.seed + i`; PNGs and a `samples.json` are written to `<run folder>/samples`
-(`inference.out_dir` to change it). `inference.export=<file>.safetensors` writes the EMA weights of a
+`inference.seed + i`; the images are written to `<run folder>/samples` as PNG files and listed in `samples.jsonl` there
+(`inference.out_dir` to change the folder). `inference.export=<file>.safetensors` writes the EMA weights of a
 training checkpoint in the released format instead of sampling.
 
 ## Evaluation
@@ -377,7 +377,7 @@ stored, each with a record of everything it depends on:
 
 | Stored | Depends on |
 |---|---|
-| images | prompts and seeds, base model, resolution, text encoding, batch sizes; for the student also the contents of the checkpoint, the temporal basis and the sampling times; for the teacher also guidance and time grid |
+| images | prompts and seeds, base model, resolution, text encoding, batch sizes; for the student also the contents of the checkpoint, the temporal basis and the sampling times; for the teacher also guidance and number of steps |
 | features and scores of an image | settings, package versions and weights of the metric |
 | distances | definition of the distance, the features, and the reference (the teacher's images or the published statistics) |
 
@@ -400,7 +400,7 @@ one, `skipped`, `failed` or `missing`. A skipped metric is shown without a value
 | KID-T | the same features, cubic polynomial kernel, 100 subsets of 1,000 images |
 | CMMD-T | CLIP ViT-L/14 at 336 px, Gaussian kernel with σ = 10 |
 | LPIPS-T | AlexNet, version 0.1, on images of the same prompt and noise |
-| Table 5 | weights and code pinned in [`metrics/common.py`](metrics/common.py) and [`metrics/requirements/`](metrics/requirements) |
+| Table 5 | weights and code pinned in [`metrics/assets.py`](metrics/assets.py) and [`metrics/requirements/`](metrics/requirements) |
 
 **Verified**
 
@@ -449,8 +449,8 @@ Both tasks make 12,000 student and 18,000 discriminator optimizer updates:
 
 The adversarial weight ramps from 0 to 2 over 1,000 updates, with 5 discriminator updates per student
 update. A 4-NFE update uses 24 paired teacher trajectories, 6 per sampling anchor; a 1-NFE update uses 32.
-Both run on 2 GPUs with 4 gradient micro-batches each; the backbone is frozen in bf16, LoRA and head are
-trained in fp32.
+Both run on 2 GPUs with 4 gradient micro-batches each and take about 40 GB of memory per GPU in the adversarial
+stage; the backbone is frozen in bf16, LoRA and head are trained in fp32.
 
 `sana_4step` is the recipe of the BasisFlow model in the paper's tables. The code counts time from `t = 1` at the
 noise to `t = 0` at the data, the paper in the opposite direction:
@@ -480,12 +480,12 @@ checkpoints (`checkpoints/checkpoint-s<student>-d<discriminator>/`, every 1,000 
 logs (`logs/trace.jsonl`), fixed-set evaluations (`eval/`) and side-by-side previews against the teacher
 (`previews/`).
 
-**Resuming.** Run the same command again: training continues from the latest checkpoint with identical
-parameters, optimizer state, random streams and data order. `SIGUSR1` / `SIGTERM` (or a file named `STOP`
-in the run folder) makes the trainer checkpoint at the next update and exit with code 75. A run folder is
-bound to its recipe and refuses a different one.
+**Resuming.** Run the same command again: training goes on from the latest checkpoint with the updates it would have made
+without the interruption, on the same samples and noise. `SIGUSR1` / `SIGTERM` (or a file named `STOP` in the run folder)
+makes the trainer write a checkpoint after the current update and exit with code 75. A run folder is bound to its recipe
+and refuses a different one.
 
-**Logging.** Weights & Biases is configured through `WANDB_MODE`, `WANDB_ENTITY`, `WANDB_PROJECT` and
+**Logging.** Weights & Biases reads its usual variables, such as `WANDB_MODE`, `WANDB_ENTITY`, `WANDB_PROJECT` and
 `WANDB_NAME`; `train.wandb=false` turns it off.
 
 ## Teacher targets: offline or online
@@ -513,12 +513,14 @@ trajectory about 1.5× faster after a few minutes of compilation.
 
 ## Applying BasisFlow to another model
 
-Everything model specific lives behind one interface. To add a model:
+Everything model specific lives behind one interface. SANA is the only model trained with it so far; the steps
+below also run with a small, randomly initialized SD3 transformer, whose latents, 2 × 2 patches, text features
+and time grid differ from SANA's. To add a model:
 
 1. Implement [`models/backbones/<name>.py`](models/backbones) — how the network, text encoder and latent
-   decoder are loaded and called, and the teacher's reference sampler (time grid, guidance, update rule).
-   [`sana.py`](models/backbones/sana.py) is the reference; [`base.py`](models/backbones/base.py) documents
-   the interface.
+   decoder are loaded and called, and the teacher's sampler (noise, time grid, guidance, update rule) — and enter
+   the class in [`models/backbones/__init__.py`](models/backbones/__init__.py).
+   [`base.py`](models/backbones/base.py) documents the interface; [`sana.py`](models/backbones/sana.py) is the example.
 2. Describe it in `configs/backbone/<name>.yaml` (see [`sana.yaml`](configs/backbone/sana.yaml)) and add
    a task file that selects it.
 3. Build its frozen artifacts and train:
@@ -557,8 +559,8 @@ loss/                 multi_interval.py (L_multi), trajectory.py (endpoint), adv
 metrics/              the metrics behind benchmark.py, one module each, and requirements/ of their environments
 tests/                checks of the evaluation that need no GPU: python -m unittest discover tests
 utils/                temporal basis and analytic integration, schedule, data, checkpoints, logging
-assets/               interval design, evaluation sets, exclusion lists, figures; benchmark/: prompts, seeds, metadata
-third_party/SenseFlow the discriminator implementation (Apache-2.0)
+assets/               interval design, excluded samples, figures; benchmark/: prompts, seeds, metadata
+third_party/          licenses of the code that models/discriminator.py is adapted from
 ```
 
 ## Notes on conventions and reproducibility
@@ -571,12 +573,12 @@ third_party/SenseFlow the discriminator implementation (Apache-2.0)
   sampling steps amplify the difference, so targets recomputed on other hardware (or with a compiled
   teacher) are not bitwise those of the corpus the released students were trained on — per-sample
   coefficients move by around 10 %.
-- **Regenerating artifacts.** The preparation scripts reproduce the released sample manifests exactly on
+- **Regenerating artifacts.** The preparation scripts reproduce the sample manifests of our runs exactly on
   any machine. The basis file and the interval design are reproduced exactly from the same teacher
   trajectories; on hardware where the trajectories differ, regenerate basis, interval design and corpus
   together and set `basis_sha256` to the new basis.
-- **Determinism.** Data assignment is a pure function of the update index and checkpoints store every random
-  stream, so a resumed run continues with the same samples and noise. The 1-NFE task runs with
+- **Determinism.** Samples, noise, sampling anchors and augmentation are functions of the update index, so a
+  resumed run continues with the same ones. The 1-NFE task runs with
   `torch.use_deterministic_algorithms(True)`. The 4-NFE task runs without it, as the model of the paper did;
   the backward pass of PyTorch's fused attention kernels is then not deterministic, and two runs can differ
   by rounding.
@@ -584,7 +586,8 @@ third_party/SenseFlow the discriminator implementation (Apache-2.0)
 ## Acknowledgements
 
 This code builds on [SANA](https://github.com/NVlabs/Sana) (teacher and student backbone),
-[SenseFlow](third_party/SenseFlow) (discriminator, vendored under its Apache-2.0 license),
+[SenseFlow](https://github.com/XingtongGe/SenseFlow) (the discriminator is adapted from it, and through it from
+[DPT](https://github.com/isl-org/DPT) and [DiffAugment](https://github.com/mit-han-lab/data-efficient-gans)),
 DINOv2 and CLIP (frozen feature networks), and the diffusers, PEFT and Hydra libraries. The evaluation runs
 the code or weights of [pytorch-fid](https://github.com/mseitzer/pytorch-fid),
 [CMMD](https://github.com/google-research/google-research/tree/master/cmmd),
@@ -599,10 +602,10 @@ COCO prompt list is the one of [GigaGAN](https://github.com/mingukkang/GigaGAN) 
 
 ## License
 
-The code is released under the [MIT License](LICENSE); [`third_party/SenseFlow`](third_party/SenseFlow)
-keeps its Apache-2.0 license. The released weights are MIT-licensed as well. They are adapters on top of
-SANA-1.6B (Apache-2.0), whose text encoder Gemma-2 is distributed under the Gemma Terms of Use; using the
-weights requires both.
+The code is released under the [MIT License](LICENSE). The discriminator is adapted from code under the Apache-2.0, MIT
+and BSD-2-Clause licenses, whose texts are in [`third_party/`](third_party). The released weights are MIT-licensed as
+well. They are adapters on top of SANA-1.6B (Apache-2.0), whose text encoder Gemma-2 is distributed under the Gemma
+Terms of Use; using the weights requires both.
 
 ## Citation
 

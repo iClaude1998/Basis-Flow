@@ -1,93 +1,65 @@
-"""The frozen teacher: a pretrained backbone with classifier-free guidance.
+"""The teacher: the pretrained model with classifier-free guidance, sampled by its own Euler sampler.
 
-* ``trajectory``  the teacher's reference Euler sampler from noise to data.  Everything the student is
-                  supervised with comes from it: the global temporal basis (``basis_extraction.py``), the
-                  interval design (``interval_design.py``) and the per-sample teacher targets, whether
-                  they are precomputed (``teacher_corpus.py``) or computed during training.
-* ``velocity``    one guided velocity at an arbitrary state and time.
+Everything the student learns from comes from its trajectories: the temporal basis (``basis_extraction.py``), the
+interval design (``interval_design.py``) and the targets of the training samples (``teacher_corpus.py``, or computed
+during training).
 
-How the network is called, how guidance is combined and how a step is taken belong to the backbone.
-
-Speed.  A trajectory is ``steps`` sequential guided forwards, and for SANA those are compute bound: time
-per sample does not improve with batching, and cuDNN autotuning changes nothing.  What does help is
-``torch.compile`` of the network (``compile_mode``): measured on an RTX PRO 6000 with
-``max-autotune-no-cudagraphs``, a trajectory takes about 1.5x less time, for a few minutes of compilation
-on first use (cached in ``TORCHINDUCTOR_CACHE_DIR``).  A compiled network evaluates the same function
-with different bf16 rounding, which the 50 steps amplify: per-sample targets move by about 10 %, the same
-order as running the plain teacher on another GPU model.  Only ``trajectory`` uses the compiled network;
-``velocity`` always runs the plain one.
+``compile_mode`` runs the network through ``torch.compile``.  With ``max-autotune-no-cudagraphs`` the sampler is about
+1.5 times faster on an RTX PRO 6000, after some minutes of compilation in the first trajectory.  A compiled network
+rounds differently in bf16, and 50 steps amplify that: targets move by about 10 %, as much as on another GPU model.
 """
-from __future__ import annotations
-
+import os
 import time
 
 import torch
 
-COMPILE_MODES = ("default", "reduce-overhead", "max-autotune", "max-autotune-no-cudagraphs")
+from utils.io import atomic
 
 
 class Teacher:
     def __init__(self, backbone, device, compile_mode=None):
-        self.backbone = backbone
-        self.dev = device
-        self.tr = backbone.load_transformer(device)
-        assert not any("lora" in n for n, _ in self.tr.named_parameters())
-        assert not any(p.requires_grad for p in self.tr.parameters())
-        self.compile_mode = None if compile_mode in (None, False, "", "none", "None") else str(compile_mode)
-        self.sampler_tr = self.tr                      # the network the reference sampler calls
-        if self.compile_mode is not None:
-            if self.compile_mode not in COMPILE_MODES:
-                raise ValueError(f"teacher compile mode must be one of {COMPILE_MODES} or null, not {compile_mode!r}")
-            options = {} if self.compile_mode == "default" else {"mode": self.compile_mode}
-            self.sampler_tr = torch.compile(self.tr, **options)     # same weights; compiled on first call
+        self.backbone, self.device = backbone, device
+        self.network = backbone.load_transformer(device)
+        if compile_mode:
+            self.network = torch.compile(self.network, mode=compile_mode)
 
     @torch.no_grad()
-    def warm_up(self, text):
-        """Trigger compilation now (one sampler forward on dummy noise) instead of inside the first
-        trajectory.  -> seconds spent; 0.0 for an uncompiled teacher."""
-        if self.compile_mode is None:
-            return 0.0
-        t0 = time.time()
-        x0 = self.backbone.noise(0).unsqueeze(0).to(self.dev)
-        self.backbone.sampler_velocity(self.sampler_tr, x0, 0, text.uncond, text.uncond)
-        return time.time() - t0
+    def trajectory(self, x, cond, uncond):
+        """The sampler from the noise x [n, *latent] in bf16.  -> (velocities [T, n, ...], states [T + 1, n, ...]):
+        velocities[j] is the guided velocity at states[j]; states[0] is the noise and states[T] the endpoint."""
+        velocities, states, tau = [], [x], self.backbone.time_grid().tau
+        for t, r in zip(tau[:-1], tau[1:]):
+            velocities.append(self.backbone.guided_velocity(self.network, states[-1], t, cond, uncond))
+            states.append(self.backbone.euler_step(states[-1], velocities[-1], t, r))
+        return torch.stack(velocities), torch.stack(states)
 
-    @torch.no_grad()
-    def velocity(self, x, t: float, cond, uncond):
-        """Guided velocity at time t for x [n, *latent], fp32.  Samples are evaluated one at a time, the
-        way the teacher trajectories were collected."""
-        return torch.cat([self.backbone.guided_velocity(self.tr, x[i:i + 1], t, cond[i:i + 1], uncond).float()
-                          for i in range(x.shape[0])], 0)
-
-    @torch.no_grad()
-    def trajectory(self, x0, cond, uncond):
-        """Run the reference sampler for one sample.  x0 [1, *latent] in the backbone's dtype.
-
-        -> (velocities [T, *latent], states [T+1, *latent]).  velocities[j] is the guided velocity at the
-        start of step j, evaluated at the state the sampler itself reached; states[0] is x0 and
-        states[T] the teacher's endpoint."""
-        backbone, x, velocities, states = self.backbone, x0, [], [x0[0]]
-        for j in range(backbone.time_grid().steps):
-            v = backbone.sampler_velocity(self.sampler_tr, x, j, cond, uncond)
-            x = backbone.sampler_step(x, v, j)
-            velocities.append(v[0])
-            states.append(x[0])
-        return torch.stack(velocities).contiguous(), torch.stack(states).contiguous()
-
-    @torch.no_grad()
-    def sample(self, x0, cond, uncond):
-        """Endpoints of a batch, x0 [n, *latent] -> [n, *latent], for the reference images of the benchmark.
-
-        The samples share their forwards, so an endpoint is not bitwise the one ``trajectory`` reaches."""
-        x = x0
-        for j in range(self.backbone.time_grid().steps):
-            x = self.backbone.sampler_step(x, self.backbone.sampler_velocity(self.sampler_tr, x, j, cond, uncond), j)
-        return x
-
-    @torch.no_grad()
     def rollout(self, text, prompt, seed):
-        """The teacher trajectory of one sample (prompt, noise seed), with the collection recipe: the
-        prompt is encoded alone and the sampler runs one sample per forward.  ``text`` is the backbone's
-        text encoder on this device."""
-        x0 = self.backbone.noise(seed).unsqueeze(0).to(self.dev)
-        return self.trajectory(x0, text.encode([prompt]), text.uncond)
+        """The trajectory of one sample: velocities [T, *latent], states [T + 1, *latent]."""
+        noise = self.backbone.noise(seed)[None].to(self.device)
+        velocities, states = self.trajectory(noise, text.encode([prompt]), text.uncond)
+        return velocities[:, 0], states[:, 0]
+
+
+def collect(cfg, backbone, shards, save):
+    """Trajectories of many samples, summarised in files.
+
+    ``shards``: [(path, records with prompt and latent_seed)].  ``save(tmp, records, trajectories)`` writes a file from
+    the pairs (velocities, states) of its records.  A finished file is never computed again, and
+    ``collect.num_workers`` processes, each with its own ``collect.worker``, share the work.
+    -> True if every file is finished"""
+    options = cfg.collect
+    if not 0 <= options.worker < options.num_workers:
+        raise SystemExit("collect.worker must be one of 0 ... collect.num_workers - 1")
+    todo = [shard for shard in shards[options.worker::options.num_workers] if not shard[0].is_file()]
+    print(f"[collect] {len(todo)} files to write, of {len(shards)} in all", flush=True)
+    if todo:
+        os.environ.setdefault("TORCHINDUCTOR_CACHE_DIR", f"{cfg.paths.run_root}/inductor_cache")
+        device, start = torch.device(options.device), time.monotonic()
+        teacher, text = Teacher(backbone, device, options.compile), backbone.load_text_encoder(device)
+        for done, (path, records) in enumerate(todo, 1):
+            with atomic(path) as tmp:
+                save(tmp, records, (teacher.rollout(text, r["prompt"], r["latent_seed"]) for r in records))
+            hours = (time.monotonic() - start) / 3600
+            print(f"[collect] {path.name}: {done} of {len(todo)}, {hours / done * (len(todo) - done):.1f} h left",
+                  flush=True)
+    return all(path.is_file() for path, _ in shards)

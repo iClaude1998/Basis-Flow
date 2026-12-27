@@ -6,8 +6,9 @@ defaults:
   - _self_
 
 preset: all                      # smoke | fid_t | table1 | table5 | all: what is measured, see benchmark.py
-step: all                        # one step of the preset: prepare | images | speed | round1 | round2 | tables;
-                                 #   all = every step but prepare
+step: all                        # one step of the preset: images | speed | round1 (distances, Table 1) |
+                                 #   round2 (scores, Table 5) | tables; all = these;
+                                 #   prepare = check the environments and download what the preset needs, no more
 name: ${run_name}                # the student's folder below paths.benchmark; one name per checkpoint
 datasets: [heldout, coco]        # LAION-Aesthetic held-out 5K, COCO 2014 30K
 skip: []                         # metrics to leave out of the preset: inception (FID, KID), clip (CMMD), lpips,

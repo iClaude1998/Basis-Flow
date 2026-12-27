@@ -1,11 +1,9 @@
 # @package _global_
-# SANA-1.6B, 1-NFE student.  12,000 student + 18,000 discriminator optimizer updates.
+# 1-NFE student of SANA-1.6B.
 #
-#   student updates     0 ->  8500   five-equation supervision
-#                    at 8500         500 discriminator-only warm-up updates
-#                    8500 -> 12000   five-equation + adversarial term, 5 D updates per G
-#
-# No multi-anchor stage, no teacher queries, no optimizer reset.
+#   student updates     0 -  8500   equation loss (E1-E5)
+#              at    8500           500 updates of the discriminator alone
+#                 8500 - 12000     the same supervision + adversarial loss, 5 discriminator updates per student update
 defaults:
   - override /backbone: sana
 
@@ -16,20 +14,21 @@ schedule:
   total_updates: 12000
   restart_at: null
   gan_start: 8500
-  gan_ramp: 1000
+  gan_ramp: 1000                 # updates over which lambda_adv grows from 0 to gan_weight
+  gan_weight: 2.0
   d_warmup: 500
   d_per_g: 5
-  gan_weight: 2.0
 
 batch:
-  global_batch: 32
+  global_batch: 32               # samples per update over all GPUs
 
 loss:
-  equations: [0, 1, 2, 3, 4]                 # all five equations, E1-E5
+  equations: [0, 1, 2, 3, 4]     # E1-E5
+  w_multi: 1.0
+  w_endpoint: 0.0
 
 optimizer:
-  head_cosine_horizon: 12000                 # the head cosine reaches its floor at the last update
+  head_cosine_horizon: 12000
+  head_cosine_horizon_before_restart: null
 
-runtime:
-  deterministic: true
-  memory_fraction: 0.38
+deterministic: true              # torch.use_deterministic_algorithms

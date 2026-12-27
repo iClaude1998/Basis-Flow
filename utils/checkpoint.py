@@ -1,43 +1,34 @@
-"""Exact-resume checkpoints.
+"""Checkpoints of a training run, and the files in which weights are released.
 
-A checkpoint folder ``checkpoint-s<student>-d<discriminator>`` holds
-
-    state.pt          head, LoRA, EMA, both optimizers, discriminator heads, clocks, stream position
-    rng_rank<r>.pt    the global RNG streams of every rank
-    manifest.json     SHA-256 of the files above; its presence marks the checkpoint complete
-
-The student and discriminator clocks count optimizer updates.  A resumed run continues bit-for-bit:
-parameters, EMA, optimizer moments, per-rank RNG and the (counter-based) data assignment are restored.
+    checkpoints/checkpoint-s<student updates>-d<discriminator updates>/
+        state.pt         the student's weights, their EMA, the discriminator's heads and both optimizers
+        manifest.json    the SHA-256 of state.pt; written last, so that it marks a complete checkpoint
 """
-from __future__ import annotations
-
 import hashlib
 import json
-import os
 from pathlib import Path
 
-import numpy as np
 import torch
 import torch.distributed as dist
+from safetensors import safe_open
+from safetensors.torch import save_file
 
-from models.student import lora_state, load_lora_state
-from utils.distributed import barrier, distributed, rank_world
-from utils.io import atomic_write_json, sha_file
-from utils.rng import rng_state_bundle, rng_state_restore
+from models.student import load_weights, trainable
+from utils.distributed import gather
+from utils.io import atomic, sha_file, write_json
 
 FORMAT = "basisflow_staged_v1"
-WEIGHTS_FORMAT = "basisflow_weights_v1"     # released sampling weights (one safetensors file)
+WEIGHTS_FORMAT = "basisflow_weights_v1"
 
 
-def tensor_hash(value):
-    """Exact byte digest of nested tensors (including bf16); not a floating-point sum."""
+def digest(value):
+    """SHA-256 of nested tensors, bit for bit."""
     h = hashlib.sha256()
 
     def visit(x):
         if torch.is_tensor(x):
-            t = x.detach().cpu().contiguous()
-            h.update(str((str(t.dtype), tuple(t.shape))).encode())
-            h.update(t.reshape(-1).view(torch.uint8).numpy().tobytes())
+            h.update(f"{x.dtype}{tuple(x.shape)}".encode())
+            h.update(x.detach().cpu().contiguous().flatten().view(torch.uint8).numpy())
         elif isinstance(x, dict):
             for k in sorted(x, key=str):
                 h.update(str(k).encode())
@@ -45,175 +36,86 @@ def tensor_hash(value):
         elif isinstance(x, (list, tuple)):
             for item in x:
                 visit(item)
-        elif isinstance(x, np.ndarray):
-            h.update(str((x.dtype, x.shape)).encode())
-            h.update(x.tobytes())
         else:
             h.update(repr(x).encode())
-
     visit(value)
     return h.hexdigest()
 
 
-def state_digest(ctx):
-    d = {"head": tensor_hash(ctx.student.head.state_dict()),
-         "lora": tensor_hash(lora_state(ctx.student)),
-         "ema": tensor_hash(ctx.ema.state_dict()),
-         "optimizer": tensor_hash(ctx.opt.state_dict())}
-    if ctx.D is not None:
-        d.update(discriminator=tensor_hash(ctx.D.heads.state_dict()),
-                 d_optimizer=tensor_hash(ctx.dopt.state_dict()))
-    return d
+def save_checkpoint(trainer):
+    t = trainer
+    state = {"student_step": t.n, "d_step": t.k, "head": t.student.head.state_dict(),
+             "lora": {name: p.detach() for name, p in trainable(t.student)[1].items()},
+             "ema": t.ema.state_dict(), "optimizer": t.optimizer.state_dict(),
+             "d_heads": t.D.heads.state_dict() if t.D else None,
+             "d_optimizer": t.d_optimizer.state_dict() if t.D else None}
+    if len(set(gather(digest(state)))) > 1:
+        raise RuntimeError("the GPUs do not hold the same weights and optimizer states any more")
+    if t.rank == 0:
+        folder = t.out / "checkpoints" / f"checkpoint-s{t.n:06d}-d{t.k:06d}"
+        with atomic(folder / "state.pt") as tmp:
+            torch.save({"format": FORMAT, "curriculum": t.plan.preview(), "input_hashes": t.input_hashes, **state}, tmp)
+        write_json(folder / "manifest.json", {"files": {"state.pt": sha_file(folder / "state.pt")},
+                                              "student_step": t.n, "d_step": t.k})
+    dist.barrier()
 
 
-def assert_synced(ctx):
-    """All ranks must hold identical parameters, EMA, optimizer state and spectral-norm buffers."""
-    d = state_digest(ctx)
-    if distributed():
-        gathered = [None] * dist.get_world_size()
-        dist.all_gather_object(gathered, d)
-        if any(g != gathered[0] for g in gathered):
-            raise RuntimeError("DDP state divergence (parameters/EMA/optimizer/SN)")
-    return d
+def latest_checkpoint(run_dir):
+    """The folder of the last complete checkpoint, or None."""
+    folders = (m.parent for m in Path(run_dir).glob("checkpoints/checkpoint-s*-d*/manifest.json"))
+    return max(folders, key=lambda folder: folder.name, default=None)
 
 
-def save_checkpoint(ctx, out, n, k):
-    rank, _ = rank_world()
-    plan = ctx.schedule
-    folder = Path(out) / "checkpoints" / f"checkpoint-s{n:06d}-d{k:06d}"
-    folder.mkdir(parents=True, exist_ok=True)
-    digests = assert_synced(ctx)
-    if rank == 0:
-        payload = {"format": FORMAT, "student_step": n, "d_step": k,
-                   "phase": plan.phase(n, k), "restarted": ctx.restarted,
-                   "head": ctx.student.head.state_dict(), "lora": lora_state(ctx.student),
-                   "ema": ctx.ema.state_dict(), "optimizer": ctx.opt.state_dict(),
-                   "d_heads": ctx.D.heads.state_dict() if ctx.D is not None else None,
-                   "d_optimizer": ctx.dopt.state_dict() if ctx.dopt is not None else None,
-                   "paired_cursor": plan.paired_before(n), "sequence": ctx.sequence.state(),
-                   "binding": ctx.binding, "input_hashes": ctx.input_hashes,
-                   "curriculum": plan.preview(), "learning_rates_next": plan.learning_rates(n),
-                   "counters": ctx.counts, "digests": digests}
-        torch.save(payload, folder / "state.pt.tmp")
-        os.replace(folder / "state.pt.tmp", folder / "state.pt")
-    torch.save({"rank": rank, "student_step": n, "d_step": k, "rng": rng_state_bundle()},
-               folder / f"rng_rank{rank}.pt")
-    barrier()
-    if rank == 0:
-        files = {p.name: sha_file(p) for p in folder.iterdir() if p.name != "manifest.json"}
-        atomic_write_json(folder / "manifest.json", {"files": files, "student_step": n, "d_step": k})
-    barrier()
-    return folder
+def verify(folder):
+    """The state.pt of a checkpoint, if it is the file that the training wrote."""
+    path, manifest = Path(folder) / "state.pt", Path(folder) / "manifest.json"
+    if not (path.is_file() and manifest.is_file()):
+        raise FileNotFoundError(f"{folder} is not a complete checkpoint (state.pt and manifest.json)")
+    if sha_file(path) != json.loads(manifest.read_text())["files"]["state.pt"]:
+        raise RuntimeError(f"{path} is damaged: its SHA-256 is not the one in manifest.json")
+    return path
 
 
-def latest_checkpoint(out):
-    entries = []
-    for folder in (Path(out) / "checkpoints").glob("checkpoint-s*-d*"):
-        if (folder / "manifest.json").is_file():
-            m = json.loads((folder / "manifest.json").read_text())
-            entries.append(((m["student_step"], m["d_step"]), folder))
-    return max(entries, default=(None, None))[1]
+def resume(trainer, folder):
+    """Continue from a checkpoint of the same recipe."""
+    t, state = trainer, torch.load(verify(folder), map_location="cpu", weights_only=False)
+    if state["format"] != FORMAT or state["input_hashes"] != t.input_hashes:
+        raise RuntimeError(f"{folder} belongs to another recipe, basis, interval design or corpus")
+    t.n, t.k = state["student_step"], state["d_step"]
+    load_weights(t.student, state, "raw")
+    t.ema.load_state_dict(state["ema"])
+    t.optimizer.load_state_dict(state["optimizer"])
+    if state["d_heads"]:
+        t.add_discriminator()
+        t.D.heads.load_state_dict(state["d_heads"])
+        t.d_optimizer.load_state_dict(state["d_optimizer"])
 
 
-def verify_manifest(path):
-    manifest = json.loads((Path(path) / "manifest.json").read_text())
-    for name, digest in manifest["files"].items():
-        if Path(name).name != name or sha_file(Path(path) / name) != digest:
-            raise RuntimeError("checkpoint manifest mismatch")
-    return manifest
-
-
-def restore(ctx, path, ensure_gan):
-    """Load a checkpoint into the live training context.  Returns (student_step, d_step)."""
-    rank, _ = rank_world()
-    plan = ctx.schedule
-    path = Path(path)
-    verify_manifest(path)
-    saved = torch.load(path / "state.pt", map_location="cpu", weights_only=False)
-    if saved["format"] != FORMAT or saved["binding"] != ctx.binding:
-        raise RuntimeError("checkpoint is from another recipe")
-    if saved["input_hashes"] != ctx.input_hashes or saved["curriculum"] != plan.preview():
-        raise RuntimeError("frozen inputs or schedule changed")
-    n, k = saved["student_step"], saved["d_step"]
-    if not 0 <= n <= plan.total_updates or not 0 <= k <= plan.expected_d(n):
-        raise RuntimeError("invalid optimizer clocks")
-    if n > plan.gan_start and k != plan.expected_d(n):
-        raise RuntimeError("D:G clock mismatch")
-    if saved["paired_cursor"] != plan.paired_before(n):
-        raise RuntimeError("paired data cursor mismatch")
-    # the checkpoint of update restart_at itself is written before the restart, which the trainer then makes
-    if n != plan.restart_at and saved["restarted"] != (plan.restart_at is not None and n > plan.restart_at):
-        raise RuntimeError("optimizer restart does not match the student clock")
-    ctx.sequence.check_state(saved["sequence"])
-    ctx.student.head.load_state_dict(saved["head"])
-    load_lora_state(ctx.student, saved["lora"])
-    ctx.ema.load_state_dict(saved["ema"])
-    ctx.opt.load_state_dict(saved["optimizer"])
-    ctx.restarted = saved["restarted"]
-    ctx.counts = saved["counters"]
-    if saved["d_heads"] is not None:
-        if n < plan.gan_start:
-            raise RuntimeError("GAN state before the GAN boundary")
-        ensure_gan(ctx)
-        ctx.D.heads.load_state_dict(saved["d_heads"])
-        ctx.dopt.load_state_dict(saved["d_optimizer"])
-    elif k:
-        raise RuntimeError("missing discriminator state")
-    if state_digest(ctx) != saved["digests"]:
-        raise RuntimeError("restored tensors differ from checkpoint")
-    rng = torch.load(path / f"rng_rank{rank}.pt", map_location="cpu", weights_only=False)
-    if (rng["rank"], rng["student_step"], rng["d_step"]) != (rank, n, k):
-        raise RuntimeError("per-rank RNG checkpoint mismatch")
-    rng_state_restore(rng["rng"])
-    return n, k
-
-
+# ---------------------------------------------------------------------- weights for sampling
 def load_inference_state(path):
-    """Read what sampling needs from a training checkpoint folder (its ``state.pt``) or from a released
-    weights file (``*.safetensors``, see ``export_inference_weights``).  No training context."""
+    """What sampling needs, from a checkpoint folder or from a released ``*.safetensors`` file."""
     path = Path(path)
-    if path.suffix == ".safetensors":
-        return load_released_weights(path)
-    if not (path / "manifest.json").is_file() or not (path / "state.pt").is_file():
-        raise FileNotFoundError(f"incomplete checkpoint: {path}")
-    state = torch.load(path / "state.pt", map_location="cpu", weights_only=False, mmap=True)
-    if state["format"] != FORMAT or state.get("check_mode", False):
-        raise ValueError("unsupported or debug checkpoint")
-    return state
-
-
-# ---------------------------------------------------------------- released sampling weights
-def export_inference_weights(checkpoint, out_file):
-    """Write the sampling weights of a training checkpoint — the EMA of the trajectory head and of the
-    LoRA adapters, in the student's parameter order — to one safetensors file, with what the sampler
-    checks (number of evaluations, hash of the temporal basis) and the training clocks as metadata.
-    The frozen SANA weights are not included."""
-    from safetensors.torch import save_file
-    state = load_inference_state(checkpoint)
-    names, shadow = state["ema"]["names"], state["ema"]["shadow"]
-    tensors = {n: t.detach().contiguous().clone() for n, t in zip(names, shadow)}
-    meta = {"format": WEIGHTS_FORMAT, "weights": "ema", "names": json.dumps(names),
-            "nfe": str(int(state["curriculum"]["nfe"])), "basis_sha256": str(state["input_hashes"]["basis"]),
-            "student_step": str(int(state["student_step"])), "d_step": str(int(state["d_step"]))}
-    out = Path(out_file)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_name(out.name + ".tmp")
-    save_file(tensors, str(tmp), metadata=meta)
-    os.replace(tmp, out)
-    return out
-
-
-def load_released_weights(path):
-    """A released weights file -> the subset of a checkpoint state that sampling reads."""
-    from safetensors import safe_open
-    with safe_open(str(path), framework="pt") as f:
-        meta = f.metadata() or {}
-        if meta.get("format") != WEIGHTS_FORMAT:
+    if path.suffix != ".safetensors":
+        state = torch.load(path / "state.pt", map_location="cpu", weights_only=False, mmap=True)
+        if state["format"] != FORMAT:
+            raise ValueError(f"unknown checkpoint format in {path}")
+        return state
+    with safe_open(path, framework="pt") as f:
+        about = f.metadata() or {}
+        if about.get("format") != WEIGHTS_FORMAT:
             raise ValueError(f"not a BasisFlow weights file: {path}")
-        names = json.loads(meta["names"])
-        shadow = [f.get_tensor(n) for n in names]
-    return {"format": WEIGHTS_FORMAT, "released": True,
-            "ema": {"names": names, "shadow": shadow},
-            "curriculum": {"nfe": int(meta["nfe"])},
-            "input_hashes": {"basis": meta["basis_sha256"]},
-            "student_step": int(meta["student_step"]), "d_step": int(meta["d_step"])}
+        names = json.loads(about["names"])
+        return {"ema": {"names": names, "shadow": [f.get_tensor(n) for n in names]},
+                "curriculum": {"nfe": int(about["nfe"])}, "input_hashes": {"basis": about["basis_sha256"]},
+                "student_step": int(about["student_step"]), "d_step": int(about["d_step"])}
+
+
+def export_weights(checkpoint, path):
+    """Write the EMA weights of a checkpoint to one safetensors file; SANA's own weights are not in it."""
+    state = load_inference_state(checkpoint)
+    names = state["ema"]["names"]
+    about = {"format": WEIGHTS_FORMAT, "weights": "ema", "names": json.dumps(names),
+             "nfe": str(state["curriculum"]["nfe"]), "basis_sha256": state["input_hashes"]["basis"],
+             "student_step": str(state["student_step"]), "d_step": str(state["d_step"])}
+    with atomic(path) as tmp:
+        save_file({n: s.contiguous().clone() for n, s in zip(names, state["ema"]["shadow"])}, tmp, metadata=about)

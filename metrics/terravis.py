@@ -2,12 +2,10 @@
 
     python -m metrics.terravis --logs <dir> <image set> ...
 
-The official workflow asks the judge whether the image can be assessed at all, then for each of 18 kinds of
-violation, then for the severity of those it found.  Images it rules not applicable get no score: they are left
-out of the mean and the table says how many there were.
+The official workflow asks the judge whether the image can be assessed at all, then for each of 18 kinds of violation,
+then for the severity of those it found.  Images it rules not applicable get no score: they are left out of the mean and
+the table says how many there were.
 """
-from __future__ import annotations
-
 import os
 from concurrent.futures import ThreadPoolExecutor
 
@@ -53,4 +51,4 @@ def load_model(args):
 
 
 if __name__ == "__main__":
-    run("terravis", __doc__, load_model)
+    run("terravis", __doc__, load_model, *vllm_server.ARGUMENTS)

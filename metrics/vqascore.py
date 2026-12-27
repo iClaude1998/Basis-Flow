@@ -4,11 +4,10 @@
 
 Runs the official model code (linzhiqiu/t2v_metrics).
 """
-from __future__ import annotations
-
 from pathlib import Path
 
-from metrics.common import import_module_only, model, run, torch_device
+from metrics.assets import import_module_only, model
+from metrics.common import run, torch_device
 
 BATCH = 4
 SOURCE = ("https://github.com/linzhiqiu/t2v_metrics", "8deb4e0bbab983654e1f3c3c3de394c5e3f14d25")
@@ -34,8 +33,8 @@ def load_model(args):
     def score(images, records):
         results = []
         for start in range(0, len(records), BATCH):
-            chunk = records[start:start + BATCH]
-            values = vqa.forward([str(images.path(r)) for r in chunk], [r["prompt"] for r in chunk])
+            batch = records[start:start + BATCH]
+            values = vqa.forward([str(images.path(r)) for r in batch], [r["prompt"] for r in batch])
             results += [{"vqascore": v} for v in values.tolist()]
         return results
     return score

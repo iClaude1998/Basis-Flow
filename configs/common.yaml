@@ -1,0 +1,12 @@
+# @package _global_
+# Shared by all programs: where data and results live.  Hydra itself writes no files.
+paths:
+  asset_root: ${oc.env:BASISFLOW_ASSET_ROOT}     # models, basis and teacher targets; or paths.asset_root=<dir>
+  run_root: ${oc.env:BASISFLOW_RUN_ROOT}         # everything that is written; or paths.run_root=<dir>
+
+hydra:
+  output_subdir: null
+  run:
+    dir: .
+  job:
+    chdir: false

@@ -1,15 +1,17 @@
 """FID-T from the published statistics of the teacher: the same number, and only where they apply."""
+import contextlib
 import io
 import json
+import sys
 import unittest
-from contextlib import redirect_stdout
+from unittest import mock
 
 import numpy as np
 
-from metrics import reference
-from metrics.assets import check_environment, fetch
+from metrics import distances, reference
+from metrics.assets import check_environment
 from metrics.distances import frechet
-from standins import DIMENSION, IMAGES, Case
+from standins import IMAGES, Case
 from utils.io import sha_file
 
 OPTIONS = ["preset=fid_t", "datasets=heldout"]
@@ -31,7 +33,7 @@ class Arithmetic(unittest.TestCase):
     def test_frechet_distance_agrees_with_pytorch_fid(self):
         from pytorch_fid.fid_score import calculate_frechet_distance
         a, b = reference.gaussian(self.x), reference.gaussian(self.y)
-        with redirect_stdout(io.StringIO()):
+        with contextlib.redirect_stdout(io.StringIO()):
             self.assertAlmostEqual(frechet(a, b), calculate_frechet_distance(*a, *b), delta=1e-8 * frechet(a, b))
         self.assertAlmostEqual(frechet(a, a), 0, delta=1e-9)
 
@@ -40,24 +42,43 @@ class Published(Case):
     def test_same_value_without_teacher_images(self):
         self.publish("heldout")
         generated = self.benchmark(*OPTIONS, "teacher_reference=generate", "name=generated")
-        self.assertEqual(generated.started, ["generate", "inception", "distances"])     # the teacher's part is there
+        self.assertEqual(generated.started, ["generate", "inception", "fid_t"])         # the teacher's part is there
         run = self.benchmark(*OPTIONS, f"paths.run_root={self.root / 'elsewhere'}")
-        self.assertEqual((run.plan.reference, run.started), ("precomputed", ["generate", "inception", "distances"]))
+        self.assertEqual(run.started, ["generate", "inception", "fid_t"])
         self.assertEqual(run.generated, IMAGES)                                          # the student's only
         self.assertFalse(run.teacher.exists())
         result = json.loads((run.student / "results_fid_t.json").read_text())
         expected = self.cells("fid_t", "generated")["heldout", "fid_t"][0]
         self.assertEqual(result["datasets"]["heldout"]["distances"]["fid_t"], {"value": expected, "status": "computed"})
+        self.assertEqual(result["teacher_reference"], "precomputed")
         self.assertEqual(result["compared_with"]["heldout teacher"],
                          reference.metadata("heldout")["statistics"]["sha256"])
         self.assertEqual(result["config"]["backbone"]["teacher"]["guidance_scale"], 4.5)
+
+    def test_generated_statistics_are_kept_in_the_published_format(self):
+        run = self.benchmark(*OPTIONS, "teacher_reference=generate")
+        teacher = next(run.teacher.glob("heldout/metrics/inception/*/teacher_inception_stats.npz"))
+        published = reference.load(self.publish("heldout"))
+        np.testing.assert_array_equal(reference.load(teacher)[0], published[0])
+        np.testing.assert_array_equal(reference.load(teacher)[1], published[1])
 
     def test_both_references_have_results_of_their_own(self):
         self.publish("heldout")
         self.benchmark(*OPTIONS)
         run = self.benchmark(*OPTIONS, "teacher_reference=generate")
-        self.assertEqual(run.started, ["distances"])
+        self.assertEqual(run.started, ["fid_t"])
         self.assertEqual(len(list((run.student / "heldout" / "metrics" / "fid_t").iterdir())), 2)
+
+    def test_the_statistics_are_enough_for_fid_t_only(self):
+        self.publish("heldout")
+        student = self.benchmark(*OPTIONS).student / "heldout"
+        for distance in ("kid_t", "cmmd_t", "fid"):
+            command = ["distances", str(student), distance, "--published", "heldout"]
+            with self.subTest(distance), mock.patch.object(sys, "argv", command), \
+                    contextlib.redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit):
+                distances.main()
+            self.assertIn("enough for fid_t only", errors.getvalue())
+            self.assertFalse((student / "metrics" / distance).exists())
 
     def test_statistics_of_another_protocol_are_refused(self):
         self.publish("heldout")
@@ -66,7 +87,7 @@ class Published(Case):
                              ("teacher.batch: 1, now 4", "images.teacher_batch=4")):
             self.fails(text, *OPTIONS, option)
             self.fails("teacher_reference=generate", *OPTIONS, option)
-        prompts = self.root / "repository" / "assets" / "benchmark" / "laion_heldout_5k.txt"
+        prompts = self.data / "laion_heldout_5k.txt"
         original = prompts.read_text()
         prompts.write_text(original.replace("prompt 3", "prompt three"))
         self.fails("prompts and seeds", *OPTIONS)
@@ -89,36 +110,13 @@ class Published(Case):
         self.fails("could not be downloaded", *OPTIONS)
         self.assertEqual(list(local.parent.iterdir()), [])
 
-    def test_contents_of_a_statistics_file(self):
-        mu, sigma = np.zeros(DIMENSION), np.eye(DIMENSION)
-        asymmetric = sigma.copy()
-        asymmetric[0, 1] = 1
-        path = self.root / "statistics.npz"
-        for text, arrays in (("expected float64", {"mu": mu.astype(np.float32), "sigma": sigma}),
-                             ("expected float64", {"mu": mu[1:], "sigma": sigma}),
-                             ("NaN or infinite", {"mu": mu, "sigma": sigma * np.nan}),
-                             ("not a covariance matrix", {"mu": mu, "sigma": asymmetric}),
-                             ("not a statistics file", {"mean": mu})):
-            np.savez(path, **arrays)
-            with self.subTest(text), self.assertRaises(SystemExit) as stopped:
-                reference.load(path)
-            self.assertIn(text, str(stopped.exception))
-        reference.save(path, mu, sigma)
-        np.testing.assert_array_equal(reference.load(path)[1], sigma)
-
 
 class Environments(unittest.TestCase):
     def test_interpreter(self):
-        import sys
         check_environment("main", sys.executable, ["inception"])
         with self.assertRaises(SystemExit) as stopped:
             check_environment("metrics", "/no/such/python", ["clip"])
         self.assertIn("metrics/requirements/metrics.txt", str(stopped.exception))
-
-    def test_download_needs_the_right_file(self):
-        with self.assertRaises(SystemExit) as stopped:
-            fetch("file:///no/such/file", "/no/such/folder/../file", "0" * 64)
-        self.assertIn("could not be downloaded", str(stopped.exception))
 
 
 if __name__ == "__main__":

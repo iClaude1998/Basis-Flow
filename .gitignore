@@ -1,10 +1,11 @@
-# local working notes, verification scripts and the confidential review copy of the paper
+# local working notes
 .claude/
 
 # training caption table (large, third-party data; see README "Assets")
 dataset/
 
-# run outputs and caches
+# downloaded weights, run outputs and caches
+weights/
 outputs/
 runs/
 wandb/
