@@ -33,8 +33,8 @@ SCORES = {                   # dimension: {value: (column, decimals)}; higher is
 COLUMNS = {**DISTANCES, **{k: v for metrics in SCORES.values() for k, v in metrics.items()}}
 SCALE = {"kid_t": 1000, "hps_v2": 100}                   # table unit / unit of the result files
 OURS, TEACHER, RUN = "BasisFlow", "Teacher", "this run"  # rows; the run is ranked in the place of the paper's BasisFlow
-PAPER_ROWS = ("Rows without \"this run\" repeat the paper. Its BasisFlow row belongs to the paper's 4-NFE checkpoint, "
-              "which is not the released one (README, \"Available Checkpoints\").")
+PAPER_ROWS = ("Rows without \"this run\" repeat the paper. The 4-NFE checkpoint behind its BasisFlow row is not "
+              "released.")
 RANKS = ("Ranks: this run takes the place of the paper's BasisFlow row among the seven other methods. ≈ marks an "
          "approximate rank: the paper ranked unrounded scores and only the printed ones are available, so a method "
          "that is printed like this run's value could stand before or after it. The brackets give the possible range.")

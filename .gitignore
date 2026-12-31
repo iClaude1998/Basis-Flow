@@ -1,7 +1,7 @@
 # local working notes
 .claude/
 
-# training caption table (large, third-party data; see README "Assets")
+# training caption table (large, third-party data; see README, "Training")
 dataset/
 
 # downloaded weights, run outputs and caches

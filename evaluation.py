@@ -1,8 +1,8 @@
 """Sample images from a distilled student.
 
-    python evaluation.py task=sana_4step inference.prompt="a red fox in the snow" \
-        inference.checkpoint=weights/basisflow_sana_4step.safetensors
-    python evaluation.py task=sana_1step inference.prompts_file=prompts.txt inference.seed=42 \
+    python evaluation.py task=sana_1step inference.prompt="a red fox in the snow" \
+        inference.checkpoint=weights/basisflow_sana_1step.safetensors
+    python evaluation.py task=sana_4step inference.prompts_file=prompts.txt inference.seed=42 \
         inference.checkpoint=<run_dir>/checkpoints/checkpoint-s012000-d018000
     python evaluation.py task=sana_4step inference.checkpoint=<checkpoint folder> inference.export=student.safetensors
 

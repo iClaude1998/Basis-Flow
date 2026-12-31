@@ -172,7 +172,7 @@ class Benchmark:
         for name in dict.fromkeys(METRICS[m].environment for m in metrics):
             assets.check_environment(name, self.python(name), [m for m in metrics if METRICS[m].environment == name])
         require(Path(cfg.paths.model, "model_index.json").is_file(), f"the base model is not at {cfg.paths.model} "
-                "(paths.model); README, \"Quick Start\", has the download command")
+                "(paths.model); README, \"Installation\", has the download command")
         require(Path(cfg.paths.basis).is_file(), f"the temporal basis is not at {cfg.paths.basis} (paths.basis); it "
                 "comes with the released weights")
         if self.needs_photographs() and "round1" in plan.steps and not self.photographs_read():
